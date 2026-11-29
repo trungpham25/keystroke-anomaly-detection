@@ -236,6 +236,74 @@ def my_rate(flags):
 
 
 # ---------------------------------------------------------------------------
+# Baseline detectors (final report, RQ1). Each returns one anomaly score per
+# attempt: larger = less like the genuine user.
+# ---------------------------------------------------------------------------
+
+def my_euclidean(Y, mu_hat):
+    """Euclidean distance  s_j = ||y_j - mu_hat||_2.
+
+    Y: (m, p) attempts, mu_hat: (p,) training mean. Returns (m,) scores."""
+    D = np.atleast_2d(Y) - mu_hat[None, :]
+    return np.sqrt(np.sum(D ** 2, axis=1))
+
+
+def my_manhattan(Y, mu_hat):
+    """Manhattan distance  s_j = sum_k |y_jk - mu_hat_k|.
+
+    Y: (m, p), mu_hat: (p,). Returns (m,) scores."""
+    return np.sum(np.abs(np.atleast_2d(Y) - mu_hat[None, :]), axis=1)
+
+
+def my_mean_abs_dev(X, mu_hat):
+    """Mean absolute deviation of each feature  a_k = (1/n) sum_i |x_ik - mu_hat_k|.
+
+    X: (n, p) training attempts, mu_hat: (p,). Returns (p,)."""
+    return np.mean(np.abs(X - mu_hat[None, :]), axis=0)
+
+
+def my_scaled_manhattan(Y, mu_hat, a):
+    """Scaled Manhattan distance  s_j = sum_k |y_jk - mu_hat_k| / a_k.
+
+    Y: (m, p), mu_hat: (p,), a: (p,) mean absolute deviations. Returns (m,)."""
+    return np.sum(np.abs(np.atleast_2d(Y) - mu_hat[None, :]) / a[None, :], axis=1)
+
+
+# ---------------------------------------------------------------------------
+# Equal-error rate (final report, RQ1)
+# ---------------------------------------------------------------------------
+
+def my_error_rates(genuine, impostor, thresholds):
+    """False-alarm and miss rates at each threshold t (flag an attempt if s > t).
+
+    false alarm FA(t) = P(genuine score > t)      (genuine user rejected)
+    miss        MR(t) = P(impostor score <= t)    (impostor accepted)
+    genuine: (g,), impostor: (q,), thresholds: (T,). Returns (FA, MR), each (T,)."""
+    g = np.sort(np.asarray(genuine, dtype=float))
+    q = np.sort(np.asarray(impostor, dtype=float))
+    t = np.asarray(thresholds, dtype=float)
+    fa = 1.0 - np.searchsorted(g, t, side="right") / g.size
+    mr = np.searchsorted(q, t, side="right") / q.size
+    return fa, mr
+
+
+def my_eer(genuine, impostor):
+    """Equal-error rate: the error where FA(t) = MR(t).
+
+    FA decreases and MR increases as t grows. We evaluate both at every observed
+    score, find the first threshold where FA <= MR, and interpolate linearly
+    between it and the previous threshold. Returns a float in [0, 1]."""
+    t = np.unique(np.concatenate([genuine, impostor]))
+    fa, mr = my_error_rates(genuine, impostor, t)
+    diff = fa - mr
+    j = int(np.argmax(diff <= 0))
+    if j == 0:
+        return float((fa[0] + mr[0]) / 2)
+    w = diff[j - 1] / (diff[j - 1] - diff[j])
+    return float(((fa[j - 1] + w * (fa[j] - fa[j - 1])) + (mr[j - 1] + w * (mr[j] - mr[j - 1]))) / 2)
+
+
+# ---------------------------------------------------------------------------
 # Condition number (assumption A3, Iteration 3 Question 5)
 # ---------------------------------------------------------------------------
 
