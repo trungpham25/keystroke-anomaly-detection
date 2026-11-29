@@ -304,6 +304,54 @@ def my_eer(genuine, impostor):
 
 
 # ---------------------------------------------------------------------------
+# Timing-jitter defense (final report, RQ3)
+# ---------------------------------------------------------------------------
+
+def my_event_matrix(n_keys):
+    """Matrix A that maps the 2*n_keys key-event times to the H + UD features.
+
+    Event vector t = (p_1..p_K, r_1..r_K): press and release time of each key.
+      H_k  = r_k - p_k        (k = 1..K)      -> rows 1..K
+      UD_k = p_{k+1} - r_k    (k = 1..K-1)    -> rows K+1..2K-1
+    so x = A t with A of shape (2K-1, 2K). Every row sums to 0, so A 1 = 0."""
+    K = n_keys
+    A = np.zeros((2 * K - 1, 2 * K))
+    for k in range(K):
+        A[k, K + k], A[k, k] = 1.0, -1.0
+    for k in range(K - 1):
+        A[K + k, k + 1], A[K + k, K + k] = 1.0, -1.0
+    return A
+
+
+def my_jitter(X, A, sigma, rng):
+    """Add independent N(0, sigma^2) noise to every key event:  x~ = x + A e.
+
+    X: (m, p) features, A: (p, q) event matrix, sigma in the units of X.
+    Returns (m, p). The feature noise A e has covariance sigma^2 A A^T."""
+    E = rng.normal(0.0, sigma, size=(X.shape[0], A.shape[1]))
+    return X + E @ A.T
+
+
+def my_jitter_trace(L, A):
+    """tr(Sigma^{-1} A A^T) = ||L^{-1} A||_F^2, using Sigma = L L^T.
+
+    The expected increase of d^2 per unit of sigma^2 when a clean model scores
+    jittered attempts. L: (p, p) Cholesky factor, A: (p, q). Returns a float."""
+    M = my_forward_sub(L, A)            # L^{-1} A
+    return float(np.sum(M ** 2))
+
+
+def my_separation(S, A, sigma, delta):
+    """Mahalanobis separation of a mean shift delta under jitter:
+    Delta^2(sigma) = delta^T (S + sigma^2 A A^T)^{-1} delta.
+
+    S: (p, p) covariance, A: (p, q), delta: (p,). Returns a float."""
+    L = my_cholesky(S + sigma ** 2 * (A @ A.T))
+    z = my_forward_sub(L, delta)
+    return float(z @ z)
+
+
+# ---------------------------------------------------------------------------
 # Condition number (assumption A3, Iteration 3 Question 5)
 # ---------------------------------------------------------------------------
 
