@@ -20,26 +20,38 @@ import numpy as np
 # Steps 1-3: maximum-likelihood estimates (Theorem 1)
 # ---------------------------------------------------------------------------
 
-# Step 1:  mu_hat = (1/n) X^T 1
 def my_mean(X):
+    """Step 1:  mu_hat = (1/n) X^T 1
+
+    X: (n, p) data (floats or Fractions). Returns mu_hat: (p,).
+    """
     n = X.shape[0]
     ones = np.ones(n, dtype=X.dtype) if X.dtype == object else np.ones(n)
     return (X.T @ ones) / n
 
 
-# Step 2:  X_c = X - 1 mu_hat^T
 def my_center(X, mu_hat):
+    """Step 2:  X_c = X - 1 mu_hat^T
+
+    X: (n, p), mu_hat: (p,). Returns X_c: (n, p).
+    """
     return X - mu_hat[None, :]
 
 
-# Step 3:  Sigma_hat = (1/n) X_c^T X_c      (divisor n: the MLE)
 def my_covariance(Xc):
+    """Step 3:  Sigma_hat = (1/n) X_c^T X_c      (divisor n: the MLE)
+
+    Xc: (n, p) centred data. Returns Sigma_hat: (p, p), symmetric.
+    """
     n = Xc.shape[0]
     return (Xc.T @ Xc) / n
 
 
-# Steps 1-3 together:  (mu_hat, Sigma_hat)
 def my_mle(X):
+    """Steps 1-3 together:  (mu_hat, Sigma_hat)
+
+    X: (n, p). Returns (mu_hat (p,), Sigma_hat (p, p)).
+    """
     mu_hat = my_mean(X)
     return mu_hat, my_covariance(my_center(X, mu_hat))
 
@@ -48,11 +60,15 @@ def my_mle(X):
 # Step 4: Cholesky factorization  Sigma_hat = L L^T  (checks assumption A3)
 # ---------------------------------------------------------------------------
 
-# L_jj = sqrt( S_jj - sum_{k<j} L_jk^2 )
-# L_ij = ( S_ij - sum_{k<j} L_ik L_jk ) / L_jj      for i > j
-# If some S_jj - sum_{k<j} L_jk^2 <= 0 (up to rounding), S is not positive
-# definite and no Cholesky factor exists.
 def my_cholesky(S, tol=1e-12):
+    """L_jj = sqrt( S_jj - sum_{k<j} L_jk^2 )
+    L_ij = ( S_ij - sum_{k<j} L_ik L_jk ) / L_jj      for i > j
+    If some S_jj - sum_{k<j} L_jk^2 <= 0 (up to rounding), S is not positive
+    definite and no Cholesky factor exists.
+
+    S: (p, p) symmetric. Returns L: (p, p) lower triangular with L L^T = S.
+    Raises ValueError if S is not positive definite.
+    """
     S = np.asarray(S, dtype=float)
     p = S.shape[0]
     L = np.zeros((p, p))
@@ -71,9 +87,12 @@ def my_cholesky(S, tol=1e-12):
 # Step 5: triangular solves
 # ---------------------------------------------------------------------------
 
-# Forward substitution, solves L Z = B for lower-triangular L:
-#   Z_i = ( B_i - sum_{k<i} L_ik Z_k ) / L_ii
 def my_forward_sub(L, B):
+    """Forward substitution, solves L Z = B for lower-triangular L:
+      Z_i = ( B_i - sum_{k<i} L_ik Z_k ) / L_ii
+
+    L: (p, p) lower triangular, B: (p,) or (p, m). Returns Z with the shape of B.
+    """
     B = np.asarray(B, dtype=float)
     Z = np.zeros_like(B)
     for i in range(L.shape[0]):
@@ -81,9 +100,12 @@ def my_forward_sub(L, B):
     return Z
 
 
-# Back substitution, solves U Z = B for upper-triangular U:
-#   Z_i = ( B_i - sum_{k>i} U_ik Z_k ) / U_ii
 def my_back_sub(U, B):
+    """Back substitution, solves U Z = B for upper-triangular U:
+      Z_i = ( B_i - sum_{k>i} U_ik Z_k ) / U_ii
+
+    U: (p, p) upper triangular, B: (p,) or (p, m). Returns Z with the shape of B.
+    """
     B = np.asarray(B, dtype=float)
     Z = np.zeros_like(B)
     for i in range(U.shape[0] - 1, -1, -1):
@@ -95,9 +117,13 @@ def my_back_sub(U, B):
 # Step 6: squared Mahalanobis distance (Theorem 2, Proposition 2)
 # ---------------------------------------------------------------------------
 
-# z_j = L^{-1}(y_j - mu_hat)  (forward substitution),   d2_j = z_j^T z_j
-# Since Sigma_hat^{-1} = L^{-T} L^{-1}, this equals (y - mu)^T Sigma^{-1} (y - mu).
 def my_mahalanobis2(Y, mu_hat, L):
+    """z_j = L^{-1}(y_j - mu_hat)  (forward substitution),   d2_j = z_j^T z_j
+    Since Sigma_hat^{-1} = L^{-T} L^{-1}, this equals (y - mu)^T Sigma^{-1} (y - mu).
+
+    Y: (m, p) attempts, mu_hat: (p,), L: (p, p) Cholesky factor.
+    Returns d2: (m,).
+    """
     D = np.atleast_2d(np.asarray(Y, dtype=float)) - mu_hat[None, :]
     Z = my_forward_sub(L, D.T)          # p x m, column j is z_j
     return np.sum(Z ** 2, axis=0)
@@ -107,10 +133,14 @@ def my_mahalanobis2(Y, mu_hat, L):
 # Matrix inverse from scratch (Iteration 3, Question 2)
 # ---------------------------------------------------------------------------
 
-# Gauss-Jordan elimination with partial pivoting on [A | I] -> [I | A^{-1}].
-# Works on floats and on fractions.Fraction (exact). With verbose=True the
-# augmented matrix is printed after every row operation (small example).
 def my_inverse(A, verbose=False):
+    """Gauss-Jordan elimination with partial pivoting on [A | I] -> [I | A^{-1}].
+    Works on floats and on fractions.Fraction (exact). With verbose=True the
+    augmented matrix is printed after every row operation (small example).
+
+    A: (p, p), floats or Fractions. Returns A^{-1}: (p, p), same type.
+    Raises ValueError if A is singular.
+    """
     A = np.array(A)
     exact = A.dtype == object
     p = A.shape[0]
@@ -146,8 +176,11 @@ def my_inverse(A, verbose=False):
     return M[:, p:]
 
 
-# Inverse from the Cholesky factor:  Sigma^{-1} = L^{-T} L^{-1}
 def my_cholesky_inverse(L):
+    """Inverse from the Cholesky factor:  Sigma^{-1} = L^{-T} L^{-1}
+
+    L: (p, p) Cholesky factor of Sigma. Returns Sigma^{-1}: (p, p).
+    """
     Linv = my_forward_sub(L, np.eye(L.shape[0]))
     return Linv.T @ Linv
 
@@ -156,9 +189,12 @@ def my_cholesky_inverse(L):
 # Step 7: chi-squared threshold  tau = F_p^{-1}(1 - alpha)
 # ---------------------------------------------------------------------------
 
-# log Gamma(s) for s a positive multiple of 1/2, from Gamma(1) = 1,
-# Gamma(1/2) = sqrt(pi) and Gamma(s) = (s - 1) Gamma(s - 1).
 def my_log_gamma_half(s):
+    """log Gamma(s) for s a positive multiple of 1/2, from Gamma(1) = 1,
+    Gamma(1/2) = sqrt(pi) and Gamma(s) = (s - 1) Gamma(s - 1).
+
+    s: positive multiple of 1/2. Returns log Gamma(s) as a float.
+    """
     k = int(round(2 * s))
     if k <= 0 or abs(2 * s - k) > 1e-12:
         raise ValueError("s must be a positive multiple of 1/2")
@@ -170,10 +206,14 @@ def my_log_gamma_half(s):
     return out
 
 
-# Chi-squared CDF with p degrees of freedom:
-#   F_p(x) = P(p/2, x/2),  P(s, y) = y^s e^{-y} sum_{k>=0} y^k / Gamma(s + k + 1)
-# (series for the regularized lower incomplete gamma function).
 def my_chi2_cdf(x, p):
+    """Chi-squared CDF with p degrees of freedom:
+      F_p(x) = P(p/2, x/2),  P(s, y) = y^s e^{-y} sum_{k>=0} y^k / Gamma(s + k + 1)
+    (series for the regularized lower incomplete gamma function).
+
+    x: scalar or array, p: degrees of freedom. Returns F_p(x), same shape as x
+    (1-d).
+    """
     x = np.atleast_1d(np.asarray(x, dtype=float))
     s = p / 2.0
     y = np.maximum(x / 2.0, 0.0)
@@ -196,8 +236,12 @@ def my_chi2_cdf(x, p):
     return out
 
 
-# Quantile F_p^{-1}(q) by bisection on the CDF (F_p is continuous and increasing).
 def my_chi2_quantile(q, p, iters=200):
+    """Quantile F_p^{-1}(q) by bisection on the CDF (F_p is continuous and increasing).
+
+    q: scalar or array of probabilities in (0, 1), p: degrees of freedom.
+    Returns F_p^{-1}(q), 1-d array.
+    """
     q = np.atleast_1d(np.asarray(q, dtype=float))
     lo = np.zeros_like(q)
     hi = np.full_like(q, p + 10.0 * np.sqrt(2.0 * p) + 10.0)
@@ -213,8 +257,11 @@ def my_chi2_quantile(q, p, iters=200):
     return 0.5 * (lo + hi)
 
 
-# Step 7:  tau = F_p^{-1}(1 - alpha)
 def my_threshold(alpha, p):
+    """Step 7:  tau = F_p^{-1}(1 - alpha)
+
+    alpha in (0, 1), p: degrees of freedom. Returns tau as a float.
+    """
     return float(my_chi2_quantile(1.0 - alpha, p)[0])
 
 
@@ -222,15 +269,21 @@ def my_threshold(alpha, p):
 # Steps 8-9: decision and error rates
 # ---------------------------------------------------------------------------
 
-# Step 8: flag attempt j as an anomaly if d2_j > tau
 def my_flag(d2, tau):
+    """Step 8: flag attempt j as an anomaly if d2_j > tau
+
+    d2: (m,) distances, tau: float. Returns (m,) booleans.
+    """
     return np.asarray(d2) > tau
 
 
-# Step 9: rate = (number flagged) / (number of attempts).
-# On genuine attempts this is the false-alarm rate, on impostor attempts the
-# detection rate.
 def my_rate(flags):
+    """Step 9: rate = (number flagged) / (number of attempts).
+    On genuine attempts this is the false-alarm rate, on impostor attempts the
+    detection rate.
+
+    flags: (m,) booleans. Returns the fraction flagged as a float.
+    """
     flags = np.asarray(flags)
     return float(flags.sum() / flags.size)
 
@@ -355,8 +408,11 @@ def my_separation(S, A, sigma, delta):
 # Condition number (assumption A3, Iteration 3 Question 5)
 # ---------------------------------------------------------------------------
 
-# Largest eigenvalue by power iteration:  v <- S v / ||S v||,  lambda = v^T S v
 def my_lambda_max(S, tol=1e-14, max_iter=200000, seed=0):
+    """Largest eigenvalue by power iteration:  v <- S v / ||S v||,  lambda = v^T S v
+
+    S: (p, p) symmetric. Returns the largest eigenvalue as a float.
+    """
     v = np.random.default_rng(seed).normal(size=S.shape[0])
     v = v / np.sqrt(v @ v)
     lam = v @ S @ v
@@ -370,9 +426,12 @@ def my_lambda_max(S, tol=1e-14, max_iter=200000, seed=0):
     return float(lam)
 
 
-# Smallest eigenvalue by inverse iteration with the Cholesky factor:
-#   solve S w = v  (L u = v, then L^T w = u),  v <- w / ||w||,  lambda = v^T S v
 def my_lambda_min(L, tol=1e-14, max_iter=200000, seed=0):
+    """Smallest eigenvalue by inverse iteration with the Cholesky factor:
+      solve S w = v  (L u = v, then L^T w = u),  v <- w / ||w||,  lambda = v^T S v
+
+    L: (p, p) Cholesky factor of S. Returns the smallest eigenvalue of S.
+    """
     S = L @ L.T
     v = np.random.default_rng(seed).normal(size=L.shape[0])
     v = v / np.sqrt(v @ v)
@@ -387,8 +446,11 @@ def my_lambda_min(L, tol=1e-14, max_iter=200000, seed=0):
     return float(lam)
 
 
-# kappa(S) = lambda_max / lambda_min   (2-norm condition number of an SPD matrix)
 def my_condition_number(S):
+    """kappa(S) = lambda_max / lambda_min   (2-norm condition number of an SPD matrix)
+
+    S: (p, p) symmetric positive definite. Returns kappa(S) as a float.
+    """
     L = my_cholesky(S)
     return my_lambda_max(S) / my_lambda_min(L)
 
@@ -397,16 +459,22 @@ def my_condition_number(S):
 # Helpers for the assumption checks
 # ---------------------------------------------------------------------------
 
-# Log transform of the selected columns:  x_ij <- log x_ij  (columns in `cols`)
 def my_log_columns(X, cols):
+    """Log transform of the selected columns:  x_ij <- log x_ij  (columns in `cols`)
+
+    X: (n, p), cols: list of column indices. Returns a copy with those columns logged.
+    """
     X = np.array(X, dtype=float)
     X[:, cols] = np.log(X[:, cols])
     return X
 
 
-# Sample skewness  g1 = m3 / m2^{3/2}  and excess kurtosis  g2 = m4 / m2^2 - 3,
-# where m_k = (1/n) sum (x_i - xbar)^k, column by column.
 def my_skew_kurt(X):
+    """Sample skewness  g1 = m3 / m2^{3/2}  and excess kurtosis  g2 = m4 / m2^2 - 3,
+    where m_k = (1/n) sum (x_i - xbar)^k, column by column.
+
+    X: (n, p). Returns (g1 (p,), g2 (p,)).
+    """
     Xc = X - X.mean(axis=0)
     m2 = (Xc ** 2).mean(axis=0)
     m3 = (Xc ** 3).mean(axis=0)
@@ -414,15 +482,21 @@ def my_skew_kurt(X):
     return m3 / m2 ** 1.5, m4 / m2 ** 2 - 3.0
 
 
-# Lag-k autocorrelation  r_k = sum (x_t - xbar)(x_{t+k} - xbar) / sum (x_t - xbar)^2
 def my_autocorr(x, lag=1):
+    """Lag-k autocorrelation  r_k = sum (x_t - xbar)(x_{t+k} - xbar) / sum (x_t - xbar)^2
+
+    x: (n,) sequence, lag: int. Returns r_lag as a float.
+    """
     x = np.asarray(x, dtype=float)
     xc = x - x.mean()
     return float((xc[:-lag] @ xc[lag:]) / (xc @ xc))
 
 
-# Standard normal quantile from the chi-squared quantile with 1 d.f.:
-# if Z ~ N(0,1) then Z^2 ~ chi^2_1, so z_q = sign(q - 1/2) sqrt(F_1^{-1}(|2q - 1|)).
 def my_normal_quantile(q):
+    """Standard normal quantile from the chi-squared quantile with 1 d.f.:
+    if Z ~ N(0,1) then Z^2 ~ chi^2_1, so z_q = sign(q - 1/2) sqrt(F_1^{-1}(|2q - 1|)).
+
+    q: scalar or array in (0, 1). Returns z_q, 1-d array.
+    """
     q = np.atleast_1d(np.asarray(q, dtype=float))
     return np.sign(q - 0.5) * np.sqrt(my_chi2_quantile(np.abs(2 * q - 1), 1))
