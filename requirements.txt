@@ -1,4 +1,5 @@
-numpy
-pandas
-matplotlib
-scipy
+numpy==2.4.1
+pandas==3.0.0
+matplotlib==3.11.2
+scipy==1.17.0
+jinja2==3.1.6
