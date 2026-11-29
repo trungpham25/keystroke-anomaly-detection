@@ -92,6 +92,7 @@ def run_detector(train, test, imp, p):
 
 
 def main():
+    verify.ROWS.clear()       # rows from earlier scripts in the same run
     FIG.mkdir(exist_ok=True)
     DOC.mkdir(exist_ok=True)
     df, use, hcols = prepare()

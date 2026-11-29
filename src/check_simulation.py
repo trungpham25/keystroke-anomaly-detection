@@ -64,6 +64,7 @@ def se_sigma(Sigma, n):
 
 
 def main():
+    verify.ROWS.clear()       # rows from earlier scripts in the same run
     FIG.mkdir(exist_ok=True)
     DOC.mkdir(exist_ok=True)
 
