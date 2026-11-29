@@ -47,5 +47,5 @@ PAPER_EER = {
 }
 
 # ---------------------------------------------------------------- jitter defense
-JITTER_SIGMAS_MS = [0, 5, 10, 20, 30, 50, 75, 100]   # noise std. dev. per key event, milliseconds
+JITTER_SIGMAS_MS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300]   # noise std. dev. per key event, milliseconds
 JITTER_REPS = 20          # noise draws per sigma when averaging
