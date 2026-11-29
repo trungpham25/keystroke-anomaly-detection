@@ -1,0 +1,18 @@
+=== Protocol (Killourhy and Maxion, 2009) ===
+51 subjects; train on repetitions 1-200, genuine test 201-400, impostors = first 5 repetitions of each other subject (250 attempts)
+
+=== Mean EER over the 51 subjects (std. dev. across subjects) ===
+detector                           ours        published  difference
+Mahalanobis             0.1101 (0.0645)  0.1101 (0.0645)     -0.0000
+Mahalanobis (log H)     0.0996 (0.0500)   (not in paper)            
+Manhattan (scaled)      0.0962 (0.0694)  0.0962 (0.0694)     -0.0000
+Manhattan               0.1529 (0.0925)  0.1529 (0.0925)     +0.0000
+Euclidean               0.1706 (0.0952)  0.1706 (0.0952)     +0.0000
+
+=== Affine invariance of the Mahalanobis distance (subject s002) ===
+H + UD versus H + DD: max relative difference in d^2 = 1.7e-15  (the map (H, UD) -> (H, DD) is linear and invertible)
+all 31 features with numpy.linalg.pinv versus H + UD: max relative difference = 2.0e-14
+
+=== Operating points for the genuine subject (Mahalanobis, raw) ===
+chi-squared threshold tau = 38.93 (alpha = 0.01): false-alarm 0.340, miss 0.060
+EER for s002 = 0.2650
