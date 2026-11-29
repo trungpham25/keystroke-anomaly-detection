@@ -1,73 +1,85 @@
 # Your Typing Is a Fingerprint: Keystroke Anomaly Detection
 
-DS5020 (Intro Linear Algebra & Probability), Fall 2026: Final Project, Project 9 (Anomaly Detection).
+DS5020 (Intro Linear Algebra & Probability), Fall 2026, Final Project: Project 9, Anomaly Detection.
 
-Each user's typing rhythm is modelled as a multivariate normal distribution N(μ, Σ). A new
-typing sample is flagged as an anomaly (someone else typing the password) when its squared
-Mahalanobis distance d² = (x − μ)ᵀ Σ⁻¹ (x − μ) is larger than a χ² threshold.
+**Team:** Nikhil Chaganti and Trung Pham
+
+Any website can record when each key is pressed and released. We model one person's typing
+rhythm as a multivariate normal distribution N(μ, Σ) and flag a new attempt as someone else
+when its squared Mahalanobis distance d² = (x − μ)ᵀ Σ⁻¹ (x − μ) is larger than a χ² threshold.
+Everything is implemented from scratch with NumPy and checked against NumPy, SciPy and
+published results.
+
+## Research questions
+
+1. **RQ1.** Can a per-user multivariate normal model tell the real typist from an impostor?
+2. **RQ2.** Does its probability guarantee (false-alarm rate = α) hold on real typing?
+3. **RQ3.** How much random timing noise does a typist need to add to hide?
+
+## Main results
+
+| | Result |
+|---|---|
+| RQ1 | Mean equal-error rate 0.1101 over 51 subjects, the same as the published value (Killourhy and Maxion, 2009). With log hold times: 0.0996. Baselines reproduced exactly: scaled Manhattan 0.0962, Manhattan 0.1529, Euclidean 0.1706. |
+| RQ2 | No. At α = 0.01 the false-alarm rate is 0.0102 on simulated normal data, but 0.173 on real typing (0.145 with log hold times), averaged over the 51 subjects. Many features have heavy tails (11 of 21 for subject s002) and typing changes between sessions. |
+| RQ3 | Against a fixed model, noise with σ = 20 ms per key event hides the typist (9% of attempts still accepted). An attacker who refits on noisy typing still has an equal-error rate of only 0.31 at σ = 300 ms. |
 
 ## Repository layout
 
-| Folder | Contents |
+| Path | Contents |
 |---|---|
-| `src/` | Python code: the from-scratch method (`methods.py`), simulation, data loading and the check scripts |
-| `data/` | The raw dataset (kept out of Git; see Setup) |
-| `figures/` | Plots produced by the scripts and used in the report |
-| `docs/` | Overleaf report PDF, project plan (Excel) and iteration write-ups |
+| `src/config.py` | Every parameter (seeds, sample sizes, α, protocol, noise levels) in one place |
+| `src/methods.py` | The method, from scratch: one function per algorithm step, NumPy only |
+| `src/simulate.py` | Simulated data with a known truth (same model and seed in every script) |
+| `src/*.py` (others) | Data loading and the scripts that produce every result (see below) |
+| `data/` | The dataset, downloaded by the code (not stored in Git) |
+| `figures/` | Every figure, produced by the scripts |
+| `docs/` | Report PDFs and sources, logs and tables written by the scripts, project plan |
 
-## Setup
+## Setup and reproducing the results
+
+Tested with Python 3.14 and the package versions in `requirements.txt`.
 
 ```bash
 git clone https://github.com/trungpham25/keystroke-anomaly-detection.git
 cd keystroke-anomaly-detection
 pip install -r requirements.txt
-python src/download_data.py
+python src/run_all.py
 ```
 
-`download_data.py` saves the dataset to `data/DSL-StrongPasswordData.csv` (4.7 MB). The file
-is ignored by Git, so every member downloads their own copy. To download it by hand instead:
+`run_all.py` downloads the dataset if it is missing and then regenerates every number,
+table and figure (about 30 seconds). All parameters are in `src/config.py`; the random seed
+is fixed, so the results are the same on every run.
 
-```bash
-curl -o data/DSL-StrongPasswordData.csv https://www.cs.cmu.edu/~keystroke/DSL-StrongPasswordData.csv
-```
-
-## Running the code
-
-All commands are run from the repository root.
-
-### From-scratch implementation and verification
-
-`src/methods.py` holds the method itself: one function per algorithm step (MLE, Cholesky,
-triangular solves, Mahalanobis distance, χ² threshold, flags and rates), using NumPy only.
-`src/simulate.py` generates the simulated data with the same model and seed as before.
-
-| Command | What it does |
+| Script | What it produces |
 |---|---|
-| `python src/small_example.py` | The tiny example step by step: 4 points in R², exact fractions, Gauss-Jordan inverse, Mahalanobis distance, and a second check with Cholesky. Log in `docs/small_example_log.txt` |
-| `python src/check_simulation.py` | The simulation test: estimates against the true μ and Σ for n = 50 to 5000, comparison with NumPy and SciPy, and two stress tests (heavy tails, a copied feature). Log in `docs/check_simulation_log.txt`, plots `figures/it3_sim_*.png` |
-| `python src/run_real.py` | The real data: subject s002 trained on repetitions 1-200 and tested on 201-400, the other subjects as impostors, α = 0.01 and 0.05, with and without log hold times; library comparison, normality and condition-number checks. Log in `docs/run_real_log.txt`, plots `figures/it3_real_*.png` |
+| `download_data.py` | `data/DSL-StrongPasswordData.csv` (4.7 MB) |
+| `load_data.py` | Data description: `docs/data_summary.txt`, 3 figures |
+| `simulation.py` | First simulation check (eigendecomposition version): `docs/simulation_log.txt` |
+| `small_example.py` | The small worked example in exact fractions: `docs/small_example_log.txt` |
+| `check_simulation.py` | Simulation test: truth and library comparisons, error against n, stress tests: `docs/check_simulation_log.txt`, `figures/it3_sim_*.png` |
+| `run_real.py` | Real data: false-alarm and detection rates, library comparisons, normality and condition numbers: `docs/run_real_log.txt`, `figures/it3_real_*.png` |
+| `compare_paper.py` | RQ1: our detector against baselines and the published EERs: `docs/compare_paper_log.txt`, `docs/eer_by_subject.csv`, `figures/final_*.png` |
+| `run_jitter.py` | RQ3: the timing-jitter defense: `docs/jitter_log.txt`, `docs/jitter_results.csv`, `figures/final_jitter.png` |
 
-### Data description and first simulation
-
-| Command | What it does |
-|---|---|
-| `python src/run_all.py` | Runs the three steps below in order |
-| `python src/download_data.py` | Downloads the dataset into `data/` if it is missing |
-| `python src/load_data.py` | Describes the real data (size, types, missing values, the UD = DD − H dependency). Saves 3 plots to `figures/` and a summary to `docs/data_summary.txt` |
-| `python src/simulation.py` | Simulation with known truth (p = 5, seed 0): true values against estimates, the χ² false-alarm rate, heavy-tailed t(3) data and the effect of sample size. Saves 3 plots to `figures/`, and a log and results table to `docs/` |
-
-Following the course rules, the method uses NumPy only. `numpy.linalg` and `scipy.stats`
-are used only to check our own results.
+Each script can also be run on its own, for example `python src/compare_paper.py`.
+Following the course rules, the method uses NumPy only; `numpy.linalg` and `scipy.stats`
+are used only to check our results.
 
 ## Data
 
-The project uses the **CMU Keystroke Dynamics Benchmark** (Killourhy & Maxion, 2009),
-<https://www.cs.cmu.edu/~keystroke/>.
+**CMU Keystroke Dynamics Benchmark**, <https://www.cs.cmu.edu/~keystroke/>.
 
-- 51 subjects each typed the password `.tie5Roanl` 400 times, in 8 sessions on different days.
-- That gives 20,400 rows and 34 columns: `subject`, `sessionIndex`, `rep` and 31 timing features in seconds:
-  - 11 hold times (`H.*`)
-  - 10 keydown→keydown latencies (`DD.*`)
-  - 10 keyup→keydown latencies (`UD.*`)
-- One row is one typing of the password. One column is one timing feature. One entry is that time in seconds.
-- There are no missing values. `UD = DD − H` holds exactly, so the 31 features have rank 21.
+- 51 subjects each typed the password `.tie5Roanl` 400 times, in 8 sessions of 50 on
+  different days: 20,400 rows and 34 columns (`subject`, `sessionIndex`, `rep` and 31 timing
+  features in seconds: 11 hold times `H.*`, 10 keydown-keydown times `DD.*`, 10 keyup-keydown
+  times `UD.*`).
+- No missing values. `DD = H + UD` holds exactly, so the 31 features have rank 21; we use the
+  21 features H and UD.
+- **License and terms:** the authors state that the data and evaluation procedure are freely
+  available for use and ask that publications cite the paper below. The CSV's MD5 checksum,
+  `470235f96568f28f9ea0da62234ec857`, matches the one published on the dataset page.
+
+**Reference.** K. S. Killourhy and R. A. Maxion, "Comparing Anomaly Detectors for Keystroke
+Dynamics," in *Proceedings of the 39th Annual International Conference on Dependable Systems
+and Networks (DSN-2009)*, pp. 125-134, 2009.
