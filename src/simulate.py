@@ -9,7 +9,7 @@ different seeds or sample sizes all estimate the same truth.
 """
 import numpy as np
 
-TRUTH_SEED = 0
+from config import SEED as TRUTH_SEED
 
 
 def make_truth(d=5):

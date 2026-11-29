@@ -36,9 +36,8 @@ from simulate import (simulate_normal, simulate_t, simulate_attacks,
 import verify
 from verify import report
 
-ROOT = Path(__file__).resolve().parents[1]
-FIG, DOC = ROOT / "figures", ROOT / "docs"
-D, N, SEED, ALPHA = 5, 5000, 0, 0.01
+from config import (FIG_DIR as FIG, DOC_DIR as DOC, SIM_D as D, SIM_N as N, SEED, ALPHA,
+                    SIM_NS, SIM_REPS, SIM_ATTACK_SHIFT, SIM_N_ATTACK, SIM_T_DF)
 LOG = []
 
 
@@ -74,9 +73,9 @@ def main():
     d2 = my_mahalanobis2(X, mu_hat, L)
     tau = my_threshold(ALPHA, D)
     far = my_rate(my_flag(d2, tau))
-    att = simulate_attacks(D, 50, 4.0)                       # the Iteration 2 attacks
+    att = simulate_attacks(D, SIM_N_ATTACK, SIM_ATTACK_SHIFT)                       # the Iteration 2 attacks
     det = my_rate(my_flag(my_mahalanobis2(att, mu_hat, L), tau))
-    att_big = simulate_attacks(D, 20000, 4.0, seed=99, n_before=0)
+    att_big = simulate_attacks(D, 20000, SIM_ATTACK_SHIFT, seed=99, n_before=0)
     det_big = my_rate(my_flag(my_mahalanobis2(att_big, mu_hat, L), tau))
 
     out(f"=== 1. n = {N}, d = {D}, seed {SEED}, alpha = {ALPHA} ===")
@@ -98,7 +97,7 @@ def main():
     out(f"false-alarm rate = {far:.4f}; target {ALPHA} +/- 3 SE = "
         f"[{ALPHA - 3 * se_far:.4f}, {ALPHA + 3 * se_far:.4f}]  "
         f"{'PASS' if abs(far - ALPHA) <= 3 * se_far else 'FAIL'}")
-    nc = mu.size and float(np.full(D, 4.0) @ np.linalg.solve(Sigma, np.full(D, 4.0)))
+    nc = mu.size and float(np.full(D, SIM_ATTACK_SHIFT) @ np.linalg.solve(Sigma, np.full(D, SIM_ATTACK_SHIFT)))
     det_true = stats.ncx2.sf(tau, D, nc)
     out(f"detection rate on the 50 Iteration 2 attacks (shift 4) = {det:.3f}; theory "
         f"(non-central chi^2, non-centrality {nc:.2f}) = {det_true:.3f}; "
@@ -128,8 +127,8 @@ def main():
 
     # ------------------------------------------------------------------ 2
     out("\n=== 2. Error against the truth for several n ===")
-    ns = [50, 100, 500, 1000, 5000]
-    R = 200
+    ns = SIM_NS
+    R = SIM_REPS
     mean_mu_err, mean_S_err, mean_far = [], [], []
     out(f"{'n':>5} {'seed-0 max z(mu)':>17} {'seed-0 max z(Sigma)':>20} "
         f"{'mean ||mu_hat-mu||':>19} {'mean rel. err Sigma':>20} {'lib max|d^2 diff|':>18}")
@@ -177,13 +176,13 @@ def main():
 
     # ------------------------------------------------------------------ 3
     out("\n=== 3. Stress test A: heavy tails (multivariate t, 3 d.f.) ===")
-    Xt, _, _ = simulate_t(D, N, SEED)
+    Xt, _, _ = simulate_t(D, N, SEED, df=SIM_T_DF)
     m_t, S_t, L_t = fit(Xt)
     d2t = my_mahalanobis2(Xt, m_t, L_t)
     far_t = my_rate(my_flag(d2t, tau))
     fars_t = []
     for r in range(1, R + 1):
-        Xr, _, _ = simulate_t(D, N, seed=r)
+        Xr, _, _ = simulate_t(D, N, seed=r, df=SIM_T_DF)
         m_r, S_r, L_r = fit(Xr)
         fars_t.append(my_rate(my_flag(my_mahalanobis2(Xr, m_r, L_r), tau)))
     out(f"false-alarm rate = {far_t:.4f} (target {ALPHA}); over {R} runs "

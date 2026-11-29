@@ -21,7 +21,7 @@ from methods import (my_mean, my_center, my_covariance, my_inverse, my_cholesky,
                      my_forward_sub, my_mahalanobis2, my_threshold, my_flag)
 from verify import report
 
-ROOT = Path(__file__).resolve().parents[1]
+from config import ROOT
 LOG = []
 
 

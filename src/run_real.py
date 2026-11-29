@@ -36,10 +36,8 @@ from methods import (my_mle, my_cholesky, my_mahalanobis2, my_inverse,
 import verify
 from verify import report
 
-ROOT = Path(__file__).resolve().parents[1]
-FIG, DOC = ROOT / "figures", ROOT / "docs"
-GENUINE = "s002"
-ALPHAS = (0.01, 0.05)
+from config import (FIG_DIR as FIG, DOC_DIR as DOC, GENUINE, ALPHAS, TRAIN_REPS,
+                    IMPOSTOR_REPS, RIDGE_FRACTIONS)
 LOG = []
 
 
@@ -70,10 +68,10 @@ def prepare():
 def split(df, use, subject):
     """Train = reps 1-200 of `subject`; test = reps 201-400; impostors = reps 1-50 of others."""
     me = df["subject"] == subject
-    train = df.loc[me & (df["r"] <= 200), use].to_numpy(float)
-    test = df.loc[me & (df["r"] > 200), use].to_numpy(float)
-    test_sess = df.loc[me & (df["r"] > 200), "sessionIndex"].to_numpy()
-    imp_mask = (~me) & (df["r"] <= 50)
+    train = df.loc[me & (df["r"] <= TRAIN_REPS), use].to_numpy(float)
+    test = df.loc[me & (df["r"] > TRAIN_REPS), use].to_numpy(float)
+    test_sess = df.loc[me & (df["r"] > TRAIN_REPS), "sessionIndex"].to_numpy()
+    imp_mask = (~me) & (df["r"] <= IMPOSTOR_REPS)
     imp = df.loc[imp_mask, use].to_numpy(float)
     imp_subj = df.loc[imp_mask, "subject"].to_numpy()
     return train, test, test_sess, imp, imp_subj
@@ -216,7 +214,7 @@ def main():
     # ---------------- Question 5: singular or nearly singular Sigma_hat
     out("\n=== Q5: singular and nearly singular Sigma_hat ===")
     all31 = feature_columns(df.drop(columns="r"))
-    tr31 = df.loc[(df["subject"] == GENUINE) & (df["r"] <= 200), all31].to_numpy(float)
+    tr31 = df.loc[(df["subject"] == GENUINE) & (df["r"] <= TRAIN_REPS), all31].to_numpy(float)
     _, S31 = my_mle(tr31)
     try:
         my_cholesky(S31)
@@ -229,7 +227,7 @@ def main():
         out(f"[{name}] 21 features: condition number {my_condition_number(S_hat):.1f}")
     tr, te, im = variants["log H"]
     mu_hat, S_hat = my_mle(tr)
-    for eps_rel in (1e-3, 1e-2, 1e-1):
+    for eps_rel in RIDGE_FRACTIONS:
         eps = eps_rel * np.trace(S_hat) / p
         S_r = S_hat + eps * np.eye(p)
         L_r = my_cholesky(S_r)
