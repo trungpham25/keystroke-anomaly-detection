@@ -272,7 +272,7 @@ def main():
     (DOC_DIR / "simulation_table.tex").write_text(
         table.round(4).to_latex(index=False, float_format="%.4f")
     )
-    out(f"\nWrote {DOC_DIR / 'simulation_table.csv'} and .tex "
+    out(f"\nWrote {(DOC_DIR / 'simulation_table.csv').relative_to(ROOT).as_posix()} and .tex "
         f"({len(table)} rows)")
 
     # ---- Figures ----------------------------------------------------------
