@@ -1,0 +1,755 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,array,tabularx}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}{../figures/}}
+\emergencystretch=3em
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.2}
+
+% ---------- macros ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\renewcommand{\Pr}{\mathbb{P}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\T}{^{\top}}
+\newcommand{\hSigma}{\hat{\Sigma}}
+\newcommand{\hmu}{\hat{\mu}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{\textbf{Your Typing Is a Fingerprint:\\ Detecting Impostors and Hiding from Them with the Mahalanobis Distance}\\[6pt]
+\large DS5020 Final Project, Project 9: Anomaly Detection}
+\author{Nikhil Chaganti \and Trung Pham}
+\date{Fall 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Any website can record when each key is pressed and released. We ask whether that timing
+identifies a person, whether the probability guarantee of the standard detector holds, and how
+much random timing noise a person must add to hide. We model one person's typing as a
+multivariate normal vector and flag an attempt as an impostor when its squared Mahalanobis
+distance exceeds a threshold. Everything is derived by hand and implemented from scratch with
+NumPy. On the CMU Keystroke Dynamics Benchmark (51 subjects, 20,400 attempts) our detector
+reproduces the published equal-error rate of $0.1101$ exactly, and a log transform of the hold
+times lowers it to $0.0996$ (paired 95\% interval of the change $[-0.0185,-0.0024]$). The
+$\chi^2$ threshold promises a 1\% false-alarm rate, which holds on simulated normal data
+($0.0102$) but not on real typing ($0.173$), because the features have heavy tails and typing
+changes between sessions. For the defense we derive that noise on the key events raises the
+expected distance by exactly $\sigma^2\tr(\Sigma^{-1}AA\T)$. Noise of 20 ms per event hides a typist
+from a fixed model, but an attacker who refits on noisy typing still reaches an equal-error rate of
+only $0.31$ at 300 ms, more than the average time between key presses.
+\end{abstract}
+
+\tableofcontents
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+% =====================================================================
+\textbf{Problem.} A web page can timestamp every key event with a few lines of JavaScript. The
+resulting rhythm (how long each key is held and how long the typist waits before the next key)
+is personal. Banks and login systems use it as a second factor against stolen passwords
+(behavioral biometrics). The same signal can also be used against people: it can link anonymous
+accounts or track a person across websites without their knowledge. Both sides need a precise
+answer to two questions: how well does the rhythm identify a person, and what does it take to
+hide it?
+
+\textbf{Approach.} For one person we fit a multivariate normal distribution $\mathcal N(\mu,\Sigma)$
+to the timing vectors of their attempts. A new attempt $x$ is scored with the squared Mahalanobis
+distance $d^2(x)=(x-\mu)\T\Sigma^{-1}(x-\mu)$ and flagged as an impostor when $d^2(x)>\tau$. The
+method is short, but every step is linear algebra or probability: covariance matrices, rank and
+null spaces, the spectral theorem, the Cholesky factorization, quadratic forms and the $\chi^2$
+distribution.
+
+\textbf{Research questions.}
+\begin{enumerate}[label=\textbf{RQ\arabic*.},leftmargin=*]
+\item \emph{Can a per-user multivariate normal model tell the genuine typist from an impostor?}
+  Measured by the equal-error rate (EER) on the standard benchmark protocol and compared with
+  the published value and with three baselines.
+\item \emph{Does its probability guarantee hold on real typing?} Theory says the threshold
+  $\tau=\chi^2_{p,1-\alpha}$ gives false-alarm rate $\alpha$. We compare the observed rate with
+  $\alpha$ on simulated and on real data and explain the difference.
+\item \emph{How much random timing noise hides a typist?} We derive the effect of noise on the key
+  events in closed form, check it against simulation, and measure the noise level at which the
+  detector fails, both for an attacker who keeps a clean model and for one who refits.
+\end{enumerate}
+
+\textbf{Contributions.} (1) A from-scratch implementation that reproduces the four published EERs
+of Killourhy and Maxion~\cite{km09} to four decimals. (2) A proof that the Mahalanobis distance is
+unchanged by invertible linear maps of the features, which explains two facts about the data
+(Section~\ref{sec:rq1}). (3) Closed-form results for the timing-jitter defense
+(Propositions~\ref{prop:jitter} and~\ref{prop:sep}), confirmed on real data to within 3\%.
+
+% =====================================================================
+\section{Background and Related Work}\label{sec:background}
+% =====================================================================
+\textbf{Keystroke dynamics.} Using typing rhythm to verify identity goes back decades;
+Monrose and Rubin~\cite{monrose} studied it as a biometric for authentication. Song, Wagner and
+Tian~\cite{song} showed the privacy side: the timing of keystrokes sent over SSH leaks information
+about what is typed. Our project sits between the two: we measure how identifying the rhythm is,
+and then how much noise removes that information.
+
+\textbf{The benchmark.} Killourhy and Maxion~\cite{km09} collected the dataset we use and
+compared 14 anomaly detectors on it with one fixed protocol, so that results are comparable.
+Their Mahalanobis detector reached a mean EER of $0.1101$ and the best detector, a scaled
+Manhattan distance, $0.0962$. We re-implement four of their detectors (Mahalanobis and three
+distance baselines) and use their published numbers as a known result to validate our code. Their
+other detectors (neural networks, a support vector machine, $k$-means, fuzzy logic) are outside the
+scope of a linear algebra and probability course.
+
+\textbf{The Mahalanobis distance and $\chi^2$ threshold.} The distance was introduced by
+Mahalanobis~\cite{mahalanobis}. For normal data $d^2$ follows a $\chi^2_p$ distribution, which gives
+a threshold with a known false-alarm rate; with estimated parameters the exact law is Hotelling's
+$T^2$~\cite{hotelling}. Standard references are~\cite{jw,gvl}.
+
+\textbf{Hiding typing rhythm.} Monaco and Tappert~\cite{monaco} studied obfuscating keystroke time
+intervals by adding delays, and evaluated the effect on identification. We study the same idea for
+the Mahalanobis detector and add an exact formula for how noise changes the distance and the
+separation between people.
+
+% =====================================================================
+\section{Data}\label{sec:data}
+% =====================================================================
+\textbf{Source and license.} CMU Keystroke Dynamics Benchmark~\cite{km09},
+\url{https://www.cs.cmu.edu/~keystroke/}. The authors state that the data and evaluation procedure
+are freely available for use and ask that publications cite the paper. Our copy of the CSV has the
+MD5 checksum published on the dataset page (\code{470235f9...857}), so it is the original file.
+
+\textbf{Content.} 51 subjects each typed the password \code{.tie5Roanl} followed by Enter 400 times,
+in 8 sessions of 50 repetitions on different days: 20,400 rows and 34 columns. Besides
+\code{subject}, \code{sessionIndex} and \code{rep}, each row has 31 timings in seconds: 11 hold times
+(H, key down to the same key up), 10 keydown-keydown times (DD) and 10 keyup-keydown times (UD).
+There are no missing values and no duplicate rows. One row is one attempt, one column is one
+timing, one entry is that time in seconds.
+
+\textbf{Three facts that shape the method.}
+\begin{enumerate}[nosep]
+\item \textbf{Exact linear dependence.} For every pair of consecutive keys $a,b$,
+  $\text{DD}_{ab}=\text{H}_a+\text{UD}_{ab}$ (largest error $8.9\times10^{-16}$). So the 31 columns
+  have rank 21 and the 31-feature covariance matrix is singular (Figure~\ref{fig:eig}). We use the
+  $p=21$ features H and UD.
+\item \textbf{Skewness.} Hold times are right-skewed (median skewness $0.90$, and $-0.50$ after a
+  log transform, Figure~\ref{fig:hist}). Some DD and UD values are long pauses (up to 26 s).
+\item \textbf{Negative times.} 22,118 UD values (10.8\%) are negative: the next key was pressed
+  before the previous one was released. So the log is defined for H and DD but not for UD.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{hist_hold_raw_vs_log.png}
+\caption{Hold time of the first key, all subjects pooled: raw (left) and log (right).}\label{fig:hist}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{eigenvalues_user.png}
+\caption{Eigenvalues of the sample covariance of subject s002 with all 31 features. Ten are zero up to
+rounding because $\text{DD}=\text{H}+\text{UD}$.}\label{fig:eig}
+\end{figure}
+
+\textbf{Simulated data.} To test the method where the truth is known, we draw $n=5000$ points in
+$p=5$ dimensions from $\mathcal N(0,\Sigma)$ with $\Sigma=BB\T+5I$, $B$ a $5\times5$ standard normal matrix,
+seed \code{np.random.default\_rng(0)}. The eigenvalues of $\Sigma$ are $5.11$ to $13.08$, so $\Sigma$ is
+positive definite.
+
+% =====================================================================
+\section{Method}\label{sec:method}
+% =====================================================================
+\subsection{Notation}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l p{9.4cm} l@{}}
+\toprule
+Symbol & Meaning & Dimension\\
+\midrule
+$n$, $m$, $p$ & training attempts, attempts to score, features ($p=21$ real, $p=5$ simulated) & scalars\\
+$x_i$, $X$ & one attempt; training matrix with rows $x_i\T$ & $\R^p$, $\R^{n\times p}$\\
+$\mu$, $\Sigma$ & true mean and covariance of the genuine typist & $\R^p$, $\R^{p\times p}$\\
+$\hmu$, $\hSigma$ & maximum-likelihood estimates (divisor $n$) & $\R^p$, $\R^{p\times p}$\\
+$L$ & Cholesky factor, $\hSigma=LL\T$, lower triangular & $\R^{p\times p}$\\
+$Q$, $\Lambda$ & eigenvectors and eigenvalues of $\Sigma$, $\Sigma=Q\Lambda Q\T$ & $\R^{p\times p}$\\
+$d^2(x)$ & squared Mahalanobis distance $(x-\mu)\T\Sigma^{-1}(x-\mu)$ & scalar\\
+$\alpha$, $\tau$ & target false-alarm rate; threshold $\tau=F_p^{-1}(1-\alpha)$, $F_p$ the $\chi^2_p$ CDF & scalars\\
+$t$, $A$ & the $2K=22$ key-event times of an attempt; matrix with $x=At$ & $\R^{22}$, $\R^{21\times22}$\\
+$\sigma$ & standard deviation of the noise added to each key event & scalar (s)\\
+$\delta$ & mean difference between an impostor and the genuine typist & $\R^p$\\
+\bottomrule
+\end{tabular}
+\caption{Notation. Formal definitions are in Appendix~\ref{app:defs}.}
+\end{table}
+
+\subsection{Model and main results}
+For one typist, the attempts $x_1,\dots,x_n$ are modelled as independent draws from
+$\mathcal N(\mu,\Sigma)$. The results below are proved in Appendix~\ref{app:proofs}; each states the
+rule it relies on.
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Theorem~1 (MLE).} The log-likelihood is maximized by $\hmu=\bar x$ and
+  $\hSigma=\frac1n\sum_i(x_i-\bar x)(x_i-\bar x)\T$ when $\hSigma$ is positive definite (PD); if $\hSigma$ is
+  singular the likelihood has no maximum.
+\item \textbf{Theorem~2.} If $\Sigma$ is PD then $d^2(x)\ge0$, with equality only at $x=\mu$.
+\item \textbf{Theorem~3.} If $x\sim\mathcal N(\mu,\Sigma)$ then $z=\Sigma^{-1/2}(x-\mu)$ has independent
+  $\mathcal N(0,1)$ entries and $d^2(x)=\norm z^2\sim\chi^2_p$.
+\item \textbf{Theorem~4 (whitening).} $\Sigma^{-1/2}=Q\Lambda^{-1/2}Q\T$ rotates the data to the
+  eigenvector axes, rescales each axis by $1/\sqrt{\lambda_i}$ and rotates back, turning the ellipsoid
+  $\{d^2\le c\}$ into a ball.
+\item \textbf{Theorem~5.} With $\tau=F_p^{-1}(1-\alpha)$ the false-alarm rate is exactly $\alpha$. With
+  estimated $\hmu,\hSigma$ it is larger and tends to $\alpha$ as $n\to\infty$ (Hotelling's $T^2$). For an
+  impostor with mean shift $\delta$, $d^2$ is non-central $\chi^2_p$ with non-centrality
+  $\delta\T\Sigma^{-1}\delta$.
+\item \textbf{Proposition~1 (rank).} $v\T\hSigma v=\frac1n\norm{X_cv}^2$, so $\hSigma$ is PSD, and it is
+  singular exactly when the columns of $X_c$ are dependent. With all 31 features,
+  $\rank\hSigma\le21$.
+\item \textbf{Proposition~2 (Cholesky).} If $\Sigma=LL\T$ then $d^2(x)=\norm{L^{-1}(x-\mu)}^2$, so
+  $d^2$ can be computed with one triangular solve instead of an inverse.
+\item \textbf{Proposition~3 (affine invariance).} If $y=Mx+b$ with $M$ invertible, then the
+  Mahalanobis distance computed on $y$ equals the one computed on $x$.
+\end{itemize}
+
+\subsection{The timing-jitter defense}
+Each attempt has $2K=22$ key events $t=(p_1,\dots,p_{K},r_1,\dots,r_{K})$ (press and release times,
+$K=11$ keys including Enter), and every feature is a difference of two event times:
+$\text{H}_k=r_k-p_k$ and $\text{UD}_k=p_{k+1}-r_k$. So $x=At$ for a fixed $21\times22$ matrix $A$
+whose rows each contain one $+1$ and one $-1$. In particular $A\one=0$: shifting every event by the
+same amount changes nothing. A defense adds independent noise $e$ to every event, so the scored
+features become $\tilde x=x+Ae$.
+
+\begin{proposition}[Covariance and distance under jitter]\label{prop:jitter}
+Let the noise $e$ be independent of $x$, with independent entries of any common mean $m$ and
+variance $\sigma^2$. Then $\E[\tilde x]=\E[x]$, $\Cov(\tilde x)=\Sigma+\sigma^2AA\T$, and for any fixed
+$c\in\R^p$ and symmetric $M$,
+\[
+\E\big[(\tilde x-c)\T M(\tilde x-c)\big]=\E\big[(x-c)\T M(x-c)\big]+\sigma^2\tr(MAA\T).
+\]
+With $M=\hSigma^{-1}=L^{-\top}L^{-1}$: a model fitted on clean typing sees its distances grow on average
+by $\sigma^2\tr(\hSigma^{-1}AA\T)=\sigma^2\norm{L^{-1}A}_F^2$. No normality is needed.
+\end{proposition}
+
+\begin{proposition}[Noise can only shrink the separation]\label{prop:sep}
+Let $S(\sigma)=\Sigma+\sigma^2AA\T$ and $g(\sigma^2)=\delta\T S(\sigma)^{-1}\delta$ for a fixed mean shift
+$\delta$. Then $\frac{dg}{d(\sigma^2)}=-\norm{A\T S^{-1}\delta}^2\le0$, so the Mahalanobis separation of
+an impostor never increases as the noise grows, even for an attacker who refits on noisy data.
+\end{proposition}
+
+\subsection{Algorithm}
+\begin{algorithm}[H]
+\caption{Mahalanobis detector (\code{src/methods.py})}\label{alg:det}
+\begin{algorithmic}[1]
+\Require training attempts $X\in\R^{n\times p}$, new attempts $Y\in\R^{m\times p}$, level $\alpha$
+\Ensure a flag for each new attempt
+\State $\hmu\gets\frac1nX\T\one$ \Comment{\code{my\_mean}, $np$ operations}
+\State $X_c\gets X-\one\hmu\T$ \Comment{\code{my\_center}, $np$}
+\State $\hSigma\gets\frac1nX_c\T X_c$ \Comment{\code{my\_covariance}, $np^2$}
+\State $L\gets\textsc{Cholesky}(\hSigma)$; \textbf{stop} if a pivot is $\le10^{-12}\max_j\hSigma_{jj}$ \Comment{\code{my\_cholesky}, $p^3/3$}
+\For{each new attempt $y_j$}
+  \State solve $Lz_j=y_j-\hmu$ by forward substitution \Comment{\code{my\_forward\_sub}, $p^2$}
+  \State $\hat d_j^2\gets z_j\T z_j$ \Comment{\code{my\_mahalanobis2}, $p$}
+\EndFor
+\State $\tau\gets F_p^{-1}(1-\alpha)$ by bisection on a series for $F_p$ \Comment{\code{my\_threshold}}
+\State flag $y_j$ as an impostor if $\hat d_j^2>\tau$ \Comment{\code{my\_flag}}
+\end{algorithmic}
+\end{algorithm}
+Training costs $O(np^2+p^3)$, which is about $9\times10^4$ operations for $n=200$, $p=21$; each new
+attempt costs $O(p^2)$. For the EER we sweep $\tau$ over all observed scores and find where the
+false-alarm rate (genuine attempts flagged) equals the miss rate (impostor attempts accepted),
+interpolating linearly between neighbouring thresholds (\code{my\_eer}).
+
+\subsection{Connection to course concepts}
+\begin{itemize}[nosep,leftmargin=*]
+\item \textbf{Covariance matrices and quadratic forms:} $\hSigma$ is symmetric PSD (Proposition~1);
+  $d^2$ and the portfolio-style expression $\delta\T S^{-1}\delta$ are quadratic forms.
+\item \textbf{Rank, null space, rank-nullity:} $\text{DD}=\text{H}+\text{UD}$ gives a 10-dimensional
+  null space and rank 21; $A\one=0$ explains why only the spread of the noise matters.
+\item \textbf{Spectral theorem and change of basis:} whitening (Theorem~4) and the proof that
+  $d^2\sim\chi^2_p$ (Theorem~3).
+\item \textbf{Factorizations and triangular systems:} Cholesky, forward and back substitution,
+  Gauss-Jordan inversion, power and inverse iteration for the condition number.
+\item \textbf{Linear maps:} affine invariance (Proposition~3) and the jitter map $x=At$
+  (Propositions~\ref{prop:jitter} and~\ref{prop:sep}).
+\item \textbf{Probability:} maximum likelihood, the multivariate normal, the $\chi^2$ and non-central
+  $\chi^2$ distributions, the trace identity $\E[u\T Mu]=\tr(M\Cov u)$, Monte Carlo, and confidence
+  intervals from the central limit theorem.
+\end{itemize}
+The method fits the problem because it needs only the genuine typist's own attempts (impostors
+are not known in advance), and because every number it produces has a probability interpretation
+that we can test.
+
+\subsection{Assumptions}
+\begin{enumerate}[label=\textbf{A\arabic*.},leftmargin=*,nosep]
+\item Attempts are independent and identically distributed (needed for Theorem~1).
+\item Attempts are multivariate normal, possibly after logging the hold times (needed for
+  Theorems~3 and~5).
+\item $\Sigma$ and $\hSigma$ are positive definite (needed for $\Sigma^{-1}$ and the Cholesky factor).
+\item $n\gg p$, so that $\hmu,\hSigma$ are close to $\mu,\Sigma$ (Theorem~5(b)).
+\item The typist types the same way during training and testing.
+\item Impostors differ from the typist in mean or covariance.
+\end{enumerate}
+Section~\ref{sec:rq2} checks each one on simulated and real data.
+
+\subsection{Implementation details and parameters}
+All parameters are listed in Table~\ref{tab:params} and set in \code{src/config.py}; \code{python src/run\_all.py} regenerates every number
+and figure in this report in about 30 seconds.
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+Parameter & Value & How it was chosen\\
+\midrule
+Features & 21: H and UD & DD $=$ H $+$ UD is exactly dependent; by Proposition~3 H $+$ DD gives the same $d^2$\\
+Hold-time transform & raw, and $\log$ & log reduces skewness (Section~\ref{sec:data}); UD cannot be logged\\
+Training / test split & repetitions 1--200 / 201--400 & benchmark protocol~\cite{km09}: sessions 1--4 against 5--8\\
+Impostor attempts & first 5 of each other subject (250) & benchmark protocol~\cite{km09}\\
+$\alpha$ & 0.01 and 0.05 & common levels; 0.01 is the main one\\
+Simulation & $p=5$, $n=5000$, $n\in\{50,\dots,5000\}$ & set by the course handout; 200 runs per $n$\\
+Random seed & 0 & \code{np.random.default\_rng(0)} everywhere, so results repeat exactly\\
+Cholesky tolerance & $10^{-12}$ relative & far above rounding ($\approx10^{-16}$), far below real pivots\\
+Ridge $\varepsilon$ & $10^{-3},10^{-2},10^{-1}\times\tr(\hSigma)/p$ & sensitivity check only (Section~\ref{sec:limits})\\
+Noise $\sigma$ & 0 to 300 ms, 20 draws each & up to more than the mean time between presses (249 ms)\\
+Library tolerance & $10^{-8}$ & set by the course handout\\
+\bottomrule
+\end{tabularx}
+\caption{Parameters and how they were chosen.}\label{tab:params}
+\end{table}
+
+\subsection{Validation}
+Every from-scratch function is checked three ways (full table in Appendix~\ref{app:verify}).
+\begin{enumerate}[nosep]
+\item \textbf{A hand example.} Four points in $\R^2$ solved in exact fractions: $\hSigma=\begin{pmatrix}2&2\\2&5/2\end{pmatrix}$,
+  $\hSigma^{-1}=\begin{pmatrix}5/2&-2\\-2&2\end{pmatrix}$ and $d^2=4$; the Cholesky route agrees to $4\times10^{-15}$
+  (Appendix~\ref{app:example}).
+\item \textbf{Simulation with known truth.} At $n=5000$ the errors of $\hmu$ and $\hSigma$ are at most
+  $1.56$ and $1.99$ standard errors; the error falls with slope $-0.505$ and $-0.497$ on log-log axes
+  (theory $-\tfrac12$, Figure~\ref{fig:errn}); the false-alarm rate is $0.0102$ against $\alpha=0.01$
+  (within $\pm0.0042$, three standard errors).
+\item \textbf{Libraries and a published result.} $\hSigma$, $L$, $\hSigma^{-1}$, $d^2$, $\tau$ and the condition
+  number agree with NumPy and SciPy to $10^{-13}$ or better (relative). On the benchmark, our EERs equal
+  the published ones to four decimals (Table~\ref{tab:rq1}).
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{it3_sim_error_vs_n.png}
+\caption{Simulation: mean error against the truth over 200 runs (left, log-log) and the false-alarm
+rate on new points (right) as the training size $n$ grows.}\label{fig:errn}
+\end{figure}
+
+% =====================================================================
+\section{Results}\label{sec:results}
+% =====================================================================
+\subsection{RQ1: telling the typist from an impostor}\label{sec:rq1}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Detector & Mean EER (s.d.), ours & 95\% interval & Published~\cite{km09}\\
+\midrule
+Mahalanobis (raw) & 0.1101 (0.0645) & [0.0924, 0.1278] & 0.1101 (0.0645)\\
+Mahalanobis (log hold times) & \textbf{0.0996} (0.0500) & [0.0859, 0.1133] & not reported\\
+Manhattan (scaled) & 0.0962 (0.0694) & [0.0772, 0.1152] & 0.0962 (0.0694)\\
+Manhattan & 0.1529 (0.0925) & [0.1275, 0.1783] & 0.1529 (0.0925)\\
+Euclidean & 0.1706 (0.0952) & [0.1445, 0.1968] & 0.1706 (0.0952)\\
+\bottomrule
+\end{tabular}
+\caption{Equal-error rates over the 51 subjects on the benchmark protocol. Intervals are
+mean $\pm1.96\,s/\sqrt{51}$ (central limit theorem).}\label{tab:rq1}
+\end{table}
+
+\textbf{The detector works and matches the literature.} Our Mahalanobis detector has mean EER
+$0.1101$: at the threshold where the two errors are equal, about 11\% of genuine attempts are rejected
+and 11\% of impostor attempts accepted. This equals the published value, and the three baselines also
+match to four decimals, which validates the implementation and the EER computation. Mahalanobis beats
+the plain Manhattan and Euclidean distances, which ignore the covariance between features.
+
+\textbf{The log transform helps.} Logging the hold times lowers the EER to $0.0996$, close to the best
+published detector ($0.0962$), with a smaller spread across subjects ($0.0500$). The paired change per
+subject has mean $-0.0105$ and 95\% interval $[-0.0185,-0.0024]$, which excludes 0; the EER drops for
+33 of the 51 subjects.
+
+\textbf{Two consequences of affine invariance (Proposition~3).} (1) Using H $+$ DD instead of H $+$ UD
+gives the same $d^2$ to $1.7\times10^{-15}$, because $(\text{H},\text{UD})\mapsto(\text{H},\text{DD})$ is
+linear and invertible. (2) The published ``Mahalanobis (normed)'' detector has exactly the same EER as
+plain Mahalanobis~\cite{km09}: rescaling each feature is an invertible diagonal map. The pseudo-inverse
+on all 31 features also gives the same $d^2$ (to $2.0\times10^{-14}$; Appendix~\ref{app:proofs}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{final_eer_detectors.png}
+\caption{EER of each detector over the 51 subjects (boxes), our mean (diamond) and the published mean
+(cross).}\label{fig:eer}
+\end{figure}
+
+Results vary a lot between people (Figure~\ref{fig:eer}): the EER ranges from about $0.01$ to $0.28$.
+Subject s002 is one of the hardest, with EER $0.265$ (Figure~\ref{fig:roc}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{final_roc_s002.png}
+\caption{ROC curves for subject s002. Each point is one threshold; the EER is where the curve crosses
+the line false alarm $=$ miss.}\label{fig:roc}
+\end{figure}
+
+\subsection{RQ2: does the probability guarantee hold?}\label{sec:rq2}
+Theorem~5 says the threshold $\tau=\chi^2_{21,0.99}=38.93$ should reject 1\% of genuine attempts.
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Data & Features & False-alarm rate at $\alpha=0.01$ & at $\alpha=0.05$\\
+\midrule
+Simulated normal, $n=5000$ & & 0.0102 & \\
+Simulated $t$ (3 d.f.), $n=5000$ & & 0.053 & \\
+Real, mean over 51 subjects & raw & 0.173 & 0.236\\
+Real, mean over 51 subjects & log hold times & 0.145 & 0.195\\
+Real, subject s002 & raw / log & 0.340 / 0.350 & 0.390 / 0.405\\
+\bottomrule
+\end{tabular}
+\caption{Observed false-alarm rates of the $\chi^2$ threshold (genuine test attempts flagged).}\label{tab:rq2}
+\end{table}
+
+\textbf{The guarantee holds on normal data and fails on real typing} (Table~\ref{tab:rq2}). On simulated
+normal data the rate is $0.0102$; on real typing it is $0.145$ to $0.173$, more than ten times $\alpha$.
+The detector still catches 86--87\% of impostors at $\alpha=0.01$ (Iteration 3 protocol). The
+assumption checks (subject s002 with log hold times; the raw features behave the same way) show why:
+
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{A2 (normality) fails.} The QQ plot of $d^2$ against $\chi^2_{21}$ bends far above the
+  line in the upper tail (Figure~\ref{fig:qq}): the 99th percentile of $d^2$ on s002's test attempts is
+  173 against 38.9, and the Kolmogorov-Smirnov $p$-value is below $10^{-21}$. 11 of the 21 features
+  have $|\text{skewness}|>1$ or excess kurtosis $>3$, including 9 of the 10 UD features
+  (Figure~\ref{fig:skew}). The same check on simulated data passes (Figure~\ref{fig:simqq}), and
+  simulated heavy-tailed data reproduce the failure ($0.053$ instead of $0.01$).
+\item \textbf{A5 (stable typing) fails.} For s002 the false-alarm rate in test sessions 5 to 8 is
+  $0.18$, $0.08$, $0.14$ and $1.00$: in session 8 every hold time is 3 to 4 standard deviations longer
+  than in training.
+\item \textbf{A1 (independence) fails mildly.} Consecutive attempts are correlated (lag-1
+  autocorrelation of the features: median $0.24$, above the $3/\sqrt n=0.21$ band), and the first session
+  is slower (mean $d^2$ $31.0$ against $16$ to $20$ in sessions 2 to 4): the typist is still learning.
+\item \textbf{A3 holds after dropping DD} ($\kappa(\hSigma)=134$ with log hold times; the 31-feature matrix
+  is singular). \textbf{A4 holds only partly:} $n/p=9.5$, and fitting on 50, 100 or 200 attempts gives
+  false-alarm rates $0.90$, $0.53$ and $0.35$ for s002 (Theorem~5(b)). \textbf{A6 mostly holds:} the median
+  detection rate per impostor is $1.00$, but 2 of 50 impostors are caught less than half the time.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{it3_real_qq.png}
+\caption{QQ plots of $d^2$ against $\chi^2_{21}$ for s002, raw (left) and log hold times (right). Points
+should lie on $y=x$ if the model were right.}\label{fig:qq}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{it3_sim_qq.png}
+\caption{The same QQ check on simulated data: normal data (left) pass, $t$ data (right) fail.}\label{fig:simqq}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{it3_real_skewness.png}
+\caption{Skewness of each feature for s002, raw and with log hold times. UD features cannot be
+logged.}\label{fig:skew}
+\end{figure}
+
+So the ranking of attempts by $d^2$ is useful (RQ1), but the number $\chi^2_{p,1-\alpha}$ is not a
+reliable threshold on real typing. In practice the threshold should be calibrated on held-out genuine
+attempts, as our live demo does (Section~\ref{sec:conclusion}).
+
+\subsection{RQ3: how much noise hides a typist?}\label{sec:rq3}
+The event matrix reproduces the features exactly ($\max|At-x|=4.6\times10^{-15}$ over all 20,400 attempts),
+has rank 21, and satisfies $A\one=0$. Figure~\ref{fig:jitter} and Table~\ref{tab:rq3} show the two attackers.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{final_jitter.png}
+\caption{Left: observed mean $d^2$ against the prediction of Proposition~\ref{prop:jitter} (51 subjects,
+all noise levels). Middle: genuine attempts accepted by a clean model at $\alpha=0.01$. Right: EER of an
+attacker who refits on noisy typing, and the separation ratio $g(\sigma^2)/g(0)$ of
+Proposition~\ref{prop:sep}.}\label{fig:jitter}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}rccccc@{}}
+\toprule
+$\sigma$ (ms) & predicted mean $d^2$ & observed mean $d^2$ & accepted (clean model) & EER (refit) & separation ratio\\
+\midrule
+0 & 28.6 & 28.6 & 0.827 & 0.1101 & 1.000\\
+10 & 48.0 & 48.0 & 0.464 & 0.1280 & 0.639\\
+20 & 98.7 & 98.2 & 0.088 & 0.1514 & 0.473\\
+50 & 455.0 & 454.5 & 0.000 & 0.1965 & 0.311\\
+100 & 1724.6 & 1727.6 & 0.000 & 0.2362 & 0.216\\
+300 & 15267.1 & 15381.4 & 0.000 & 0.3106 & 0.108\\
+\bottomrule
+\end{tabular}
+\caption{The jitter defense on the benchmark protocol. $d^2$ columns are medians over subjects; the
+largest relative gap between prediction and observation for any subject and noise level is $2.8\%$
+(20 noise draws each).}\label{tab:rq3}
+\end{table}
+
+\textbf{The formula is exact.} The observed mean distance follows
+$\text{clean}+\sigma^2\tr(\hSigma^{-1}AA\T)$ within $2.8\%$ for every subject and noise level, which is the
+Monte Carlo error of 20 draws. For s002, $\tr(\hSigma^{-1}AA\T)=2.1\times10^5\,\text{s}^{-2}$, so 10 ms of noise
+adds $21$ to $d^2$, about the size of the whole $\chi^2_{21}$ mean.
+
+\textbf{Against a fixed model, small noise is enough.} With $\sigma=10$ ms, fewer than half of the typist's
+attempts are still accepted; with $\sigma=20$ ms, only $8.8\%$. The noise is small next to the
+average time between key presses (249 ms), so a typist can stop a stored profile from recognising them
+at little cost.
+
+\textbf{Against an attacker who refits, noise is not enough.} The separation shrinks as
+Proposition~\ref{prop:sep} predicts (to $0.108$ of its original value at 300 ms), but the EER rises only to
+$0.31$ at $\sigma=300$ ms, still far from $0.5$ (guessing). 300 ms is more than the average gap between key
+presses, so typing would become visibly slow. Isotropic noise mostly adds variance in directions the
+attacker can learn to ignore.
+
+% =====================================================================
+\section{Limitations and Sensitivity}\label{sec:limits}
+% =====================================================================
+\begin{itemize}[leftmargin=*]
+\item \textbf{The normal model.} Heavy tails and drift make the $\chi^2$ threshold unreliable (RQ2). The
+  log transform helps the hold times but cannot be applied to the UD times, which are the most
+  skewed.
+\item \textbf{The data.} 51 subjects typing one fixed password on one keyboard in a lab. Impostors typed the
+  password naturally; they did not try to imitate the genuine typist, so real attacks could be harder to
+  catch.
+\item \textbf{The EER is optimistic.} It uses the best threshold for each subject, chosen with the test data.
+  A deployed system must fix the threshold in advance.
+\item \textbf{Sensitivity to parameters.} The level $\alpha$ moves the trade-off as expected (0.01 to 0.05
+  raises both false alarms and detections, Table~\ref{tab:rq2}). Fewer training attempts sharply raise the
+  false-alarm rate (A4). A ridge $\hSigma+\varepsilon I$ lowers $\kappa(\hSigma)$ from $134$ to $40$ at
+  $\varepsilon=0.1\tr(\hSigma)/p$, which cuts false alarms (0.350 to 0.305) but also detections (0.900 to
+  0.821); smaller ridges change almost nothing, so it is not needed at $\kappa=134$.
+\item \textbf{The jitter model.} We add independent Gaussian noise to every event and use raw features (the
+  formula needs linearity). Large noise can reorder key events, which a real defense would have to prevent,
+  and we model only two simple attackers.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusions and Future Work}\label{sec:conclusion}
+% =====================================================================
+\textbf{RQ1.} A per-user multivariate normal model identifies typists well: mean EER $0.1101$ on the
+benchmark, exactly the published value, and $0.0996$ with log hold times (95\% interval
+$[0.0859,0.1133]$), close to the best published detector.
+
+\textbf{RQ2.} The $\chi^2$ guarantee does not hold on real typing: at $\alpha=0.01$ the false-alarm rate is
+$0.145$ to $0.173$, against $0.0102$ on simulated normal data. Heavy-tailed features and changes between
+sessions explain the gap.
+
+\textbf{RQ3.} The effect of timing noise is exactly $\sigma^2\tr(\Sigma^{-1}AA\T)$ on the expected distance.
+About 20 ms of noise per key event hides a typist from a fixed profile, but an attacker who refits keeps an EER of
+$0.31$ even at 300 ms, so random noise alone does not make a typist anonymous.
+
+\textbf{Future work.}
+\begin{enumerate}[nosep]
+\item Replace the normal model by a heavy-tailed one (for example a multivariate $t$) or calibrate $\tau$ on
+  held-out attempts, and measure how close the false-alarm rate gets to $\alpha$.
+\item Update $\hmu$ and $\hSigma$ as new genuine attempts arrive, to follow changes in typing over sessions.
+\item Shape the noise instead of using the same $\sigma$ for every event: Proposition~\ref{prop:sep} shows the
+  separation falls fastest along $A\T S^{-1}\delta$, so noise concentrated there should hide a typist with less
+  delay.
+\item Evaluate the live demo (\code{demo/typing\_demo.html}) with several volunteers, as a small new dataset.
+\end{enumerate}
+
+% =====================================================================
+\begin{thebibliography}{9}
+\bibitem{km09} K.~S. Killourhy and R.~A. Maxion. Comparing anomaly detectors for keystroke dynamics. In
+\emph{Proceedings of the 39th Annual International Conference on Dependable Systems and Networks
+(DSN-2009)}, pages 125--134. IEEE Computer Society Press, 2009. Data:
+\url{https://www.cs.cmu.edu/~keystroke/}.
+\bibitem{monrose} F.~Monrose and A.~D. Rubin. Keystroke dynamics as a biometric for authentication.
+\emph{Future Generation Computer Systems}, 16(4):351--359, 2000. doi:10.1016/S0167-739X(99)00059-X.
+\bibitem{song} D.~X. Song, D.~Wagner, and X.~Tian. Timing analysis of keystrokes and timing attacks on
+SSH. In \emph{Proceedings of the 10th USENIX Security Symposium}, Washington, D.C., 2001.
+\bibitem{monaco} J.~V. Monaco and C.~C. Tappert. Obfuscating keystroke time intervals to avoid
+identification and impersonation. arXiv:1609.07612, 2016.
+\bibitem{mahalanobis} P.~C. Mahalanobis. On the generalised distance in statistics (1936). Reprinted in
+\emph{Sankhy\=a A}, 80(1):1--7, 2018. doi:10.1007/s13171-019-00164-5.
+\bibitem{hotelling} H.~Hotelling. The generalization of Student's ratio. \emph{Annals of Mathematical
+Statistics}, 2(3):360--378, 1931. doi:10.1214/aoms/1177732979.
+\bibitem{jw} R.~A. Johnson and D.~W. Wichern. \emph{Applied Multivariate Statistical Analysis}. Pearson
+Prentice Hall, 6th edition, 2007.
+\bibitem{gvl} G.~H. Golub and C.~F. Van Loan. \emph{Matrix Computations}. Johns Hopkins University Press,
+4th edition, 2013.
+\end{thebibliography}
+
+% =====================================================================
+\appendix
+\section{Definitions}\label{app:defs}
+% =====================================================================
+\begin{definition}[Covariance, PSD, PD]
+For a random vector $x\in\R^p$, $\mu=\E[x]$ and $\Sigma=\E[(x-\mu)(x-\mu)\T]$. A symmetric $M$ is positive
+semi-definite (PSD) if $v\T Mv\ge0$ for all $v$, and positive definite (PD) if $v\T Mv>0$ for all $v\ne0$.
+\end{definition}
+\begin{definition}[Rank, null space]
+The rank of a matrix is its number of linearly independent columns; its null space is $\{v:Mv=0\}$. A square
+matrix is invertible if and only if its null space is $\{0\}$ (rank-nullity theorem).
+\end{definition}
+\begin{definition}[Spectral theorem, used without proof]
+A real symmetric $\Sigma$ can be written $\Sigma=Q\Lambda Q\T$ with $Q\T Q=I$ and $\Lambda=\diag(\lambda_i)$ real;
+$\Sigma$ is PD if and only if every $\lambda_i>0$. Then $\Sigma^{\pm1/2}=Q\Lambda^{\pm1/2}Q\T$, and
+$\kappa(\Sigma)=\lambda_{\max}/\lambda_{\min}$ is the condition number.
+\end{definition}
+\begin{definition}[Multivariate normal, likelihood]
+For PD $\Sigma$, $x\sim\mathcal N(\mu,\Sigma)$ has density
+$f(x)=(2\pi)^{-p/2}|\Sigma|^{-1/2}\exp(-\tfrac12(x-\mu)\T\Sigma^{-1}(x-\mu))$. For i.i.d.\ $x_1,\dots,x_n$ the
+log-likelihood is $\ell(\mu,\Sigma)=\sum_i\log f(x_i)$; the MLE maximizes it.
+\end{definition}
+\begin{definition}[$\chi^2$ distributions]
+If $z_1,\dots,z_p$ are independent $\mathcal N(c_i,1)$, then $\sum_iz_i^2$ is $\chi^2_p$ when every $c_i=0$ and
+non-central $\chi^2_p$ with non-centrality $\sum_ic_i^2$ otherwise. $F_p$ denotes the $\chi^2_p$ CDF.
+\end{definition}
+\begin{definition}[Error rates]
+A detector flags $x$ when its score exceeds $\tau$. The false-alarm rate is the fraction of genuine attempts
+flagged, the miss rate the fraction of impostor attempts not flagged, and the EER is the common value of the
+two at the threshold where they are equal.
+\end{definition}
+
+% =====================================================================
+\section{Proofs}\label{app:proofs}
+% =====================================================================
+The rule used at each step is given in square brackets.
+
+\textbf{Theorem 1 (MLE).} \emph{Proof.} By independence $\ell=\sum_i\log f(x_i)$ [definition], so
+$\ell=-\frac{np}2\log2\pi-\frac n2\log|\Sigma|-\frac12\sum_i(x_i-\mu)\T\Sigma^{-1}(x_i-\mu)$. Writing
+$x_i-\mu=(x_i-\bar x)+(\bar x-\mu)$ and using $\sum_i(x_i-\bar x)=0$ and $a\T Ma=\tr(Maa\T)$ [cyclic property of the
+trace],
+\[
+\ell=-\tfrac{np}2\log2\pi-\tfrac n2\big[\log|\Sigma|+\tr(\Sigma^{-1}\hSigma)\big]-\tfrac n2(\bar x-\mu)\T\Sigma^{-1}(\bar x-\mu).
+\]
+The last term is $\le0$ with equality iff $\mu=\bar x$, because $\Sigma^{-1}$ is PD (Theorem~2), so $\hmu=\bar x$. If
+$\hSigma$ is PD, put $A=\hSigma^{-1/2}\Sigma\hSigma^{-1/2}$ (PD, eigenvalues $a_i>0$). Then
+$\log|\Sigma|+\tr(\Sigma^{-1}\hSigma)=\log|\hSigma|+\sum_i(\log a_i+1/a_i)$ [$\det(BC)=\det B\det C$, cyclic trace]. Since
+$h(a)=\log a+1/a$ has $h'(a)=(a-1)/a^2$, its unique minimum on $(0,\infty)$ is at $a=1$ [first-derivative test], so the
+maximum is at $A=I$, i.e.\ $\Sigma=\hSigma$. If $\hSigma$ is singular with eigenvalues $\lambda_i\ge0$, take
+$\Sigma_\varepsilon=\hSigma+\varepsilon I$: the term $-\frac n2\log(0+\varepsilon)\to+\infty$ as $\varepsilon\to0$ while the
+other terms stay bounded, so $\ell$ has no maximum. $\square$
+
+\textbf{Theorem 2.} \emph{Proof.} $\Sigma=Q\Lambda Q\T$ with $\lambda_i>0$ [spectral theorem], so
+$\Sigma^{-1}=Q\Lambda^{-1}Q\T$. With $y=Q\T(x-\mu)$, $d^2(x)=\sum_iy_i^2/\lambda_i\ge0$, and it is 0 iff $y=0$, iff $x=\mu$
+[$Q$ invertible]. $\square$
+
+\textbf{Theorem 3.} \emph{Proof.} $z=\Sigma^{-1/2}(x-\mu)$ is a linear image of a normal vector, so it is normal with
+mean 0 and covariance $\Sigma^{-1/2}\Sigma\Sigma^{-1/2}=I$ [$\Cov(Mx)=M\Cov(x)M\T$, $\Sigma^{-1/2}$ symmetric]. Uncorrelated jointly
+normal variables are independent, so $z_1,\dots,z_p$ are i.i.d.\ $\mathcal N(0,1)$. Finally
+$\norm z^2=(x-\mu)\T\Sigma^{-1/2}\Sigma^{-1/2}(x-\mu)=d^2(x)$, which is $\chi^2_p$ by definition. $\square$
+
+\textbf{Theorem 4.} \emph{Proof.} $W=Q\Lambda^{-1/2}Q\T$ is symmetric, $W^2=Q\Lambda^{-1}Q\T=\Sigma^{-1}$ and
+$W\Sigma W=I$ [$Q\T Q=I$]. With $y=Q\T(x-\mu)$, $d^2\le c$ iff $\sum_i(y_i/\sqrt{c\lambda_i})^2\le1$: an ellipsoid with
+semi-axes $\sqrt{c\lambda_i}$ along the eigenvectors. $W(x-\mu)=Q\Lambda^{-1/2}y$ rotates ($Q\T$), rescales axis $i$ by
+$1/\sqrt{\lambda_i}$, and rotates back ($Q$); rotations keep lengths, so the ellipsoid becomes the ball
+$\norm u^2\le c$. $\square$
+
+\textbf{Theorem 5.} \emph{Proof of (a).} By Theorem~3, $\Pr(d^2>\tau)=1-F_p(F_p^{-1}(1-\alpha))=\alpha$ [$F_p$ continuous and
+strictly increasing]. (b) is Hotelling's result~\cite{hotelling}: for a new genuine point,
+$\hat d^2\sim\frac{p(n+1)}{n-p}F_{p,n-p}$, stated without proof. (c) If $x\sim\mathcal N(\mu+\delta,\Sigma)$ then
+$z\sim\mathcal N(\Sigma^{-1/2}\delta,I)$, so $\norm z^2$ is non-central $\chi^2_p$ with non-centrality
+$\norm{\Sigma^{-1/2}\delta}^2=\delta\T\Sigma^{-1}\delta$. $\square$
+
+\textbf{Proposition 1.} \emph{Proof.} $v\T\hSigma v=\frac1nv\T X_c\T X_cv=\frac1n\norm{X_cv}^2\ge0$. If $X_cv=0$ for some
+$v\ne0$ then $\hSigma v=0$ (singular); conversely $\hSigma v=0$ gives $\norm{X_cv}^2=0$. For each key pair $(a,b)$ the
+vector with $+1$ on $\text{DD}_{ab}$ and $-1$ on $\text{H}_a$ and $\text{UD}_{ab}$ is in the null space; the 10 such vectors are
+independent (each has its $+1$ in a different DD column), so $\rank\hSigma\le31-10=21$ [rank-nullity]. $\square$
+
+\textbf{Proposition 2.} \emph{Proof.} $L$ has a positive diagonal, so it is invertible, and
+$(LL\T)^{-1}=L^{-\top}L^{-1}$ [$(BC)^{-1}=C^{-1}B^{-1}$]. Hence $d^2=(x-\mu)\T L^{-\top}L^{-1}(x-\mu)=\norm{L^{-1}(x-\mu)}^2$. The
+Cholesky formulas $L_{jj}=(\Sigma_{jj}-\sum_{k<j}L_{jk}^2)^{1/2}$, $L_{ij}=(\Sigma_{ij}-\sum_{k<j}L_{ik}L_{jk})/L_{jj}$ follow by
+equating the entries of $\Sigma=LL\T$ column by column. $\square$
+
+\textbf{Proposition 3 (affine invariance).} \emph{Proof.} Let $y=Mx+b$ with $M$ invertible. Then $\mu_y=M\mu+b$ and
+$\Sigma_y=M\Sigma M\T$ [linearity of expectation], and the sample versions transform the same way. So
+\[
+(y-\mu_y)\T\Sigma_y^{-1}(y-\mu_y)=(x-\mu)\T M\T(M\T)^{-1}\Sigma^{-1}M^{-1}M(x-\mu)=(x-\mu)\T\Sigma^{-1}(x-\mu).\ \square
+\]
+For the features, $(\text{H},\text{UD})\mapsto(\text{H},\text{DD})$ has $M=\begin{pmatrix}I&0\\E&I\end{pmatrix}$ with $E$ selecting
+$\text{H}_a$ for each pair, so $\det M=1$. Scaling each feature is $M$ diagonal.
+
+\begin{remark}[Pseudo-inverse on all 31 features]
+Let $u\in\R^{21}$ hold the H and UD features, so the 31 features are $Gu$ with $G\in\R^{31\times21}$ of full column
+rank. With $G^+=(G\T G)^{-1}G\T$ one checks the four Moore-Penrose conditions for $X=(G^+)\T\Sigma^{-1}G^+$ as the
+pseudo-inverse of $G\Sigma G\T$; then $(Gu)\T(G\Sigma G\T)^+(Gu)=u\T(G^+G)\T\Sigma^{-1}(G^+G)u=u\T\Sigma^{-1}u$, the 21-feature
+distance. Our code confirms this to $2.0\times10^{-14}$.
+\end{remark}
+
+\textbf{Proposition~\ref{prop:jitter}.} \emph{Proof.} Write $e=m\one+f$ with $\E f=0$, $\Cov f=\sigma^2I$. Since
+$A\one=0$, $Ae=Af$, so $\E[\tilde x]=\E[x]$ and, by independence, $\Cov(\tilde x)=\Sigma+A(\sigma^2I)A\T$
+[$\Cov(Mf)=M\Cov(f)M\T$]. For the quadratic form,
+$(\tilde x-c)\T M(\tilde x-c)=(x-c)\T M(x-c)+2(x-c)\T MAf+f\T A\T MAf$. The middle term has mean 0 [$f$ independent of $x$,
+$\E f=0$], and $\E[f\T A\T MAf]=\tr(A\T MA\,\sigma^2I)=\sigma^2\tr(MAA\T)$ [$\E[u\T Bu]=\tr(B\Cov u)$ for zero-mean $u$, cyclic
+trace]. With $M=L^{-\top}L^{-1}$, $\tr(MAA\T)=\tr((L^{-1}A)\T L^{-1}A)=\norm{L^{-1}A}_F^2$. $\square$
+
+\textbf{Proposition~\ref{prop:sep}.} \emph{Proof.} $S(\sigma)$ is PD for every $\sigma$ (sum of a PD and a PSD matrix). Differentiating
+$S\,S^{-1}=I$ with respect to $s=\sigma^2$ gives $\frac{dS^{-1}}{ds}=-S^{-1}\frac{dS}{ds}S^{-1}=-S^{-1}AA\T S^{-1}$, so
+$\frac{dg}{ds}=-\delta\T S^{-1}AA\T S^{-1}\delta=-\norm{A\T S^{-1}\delta}^2\le0$ [$S^{-1}$ symmetric]. $\square$
+
+% =====================================================================
+\section{Worked Example}\label{app:example}
+% =====================================================================
+Four attempts with two features and one new attempt, in exact fractions (\code{src/small\_example.py}):
+\[
+X=\begin{pmatrix}0&0\\2&1\\2&3\\4&4\end{pmatrix},\quad x=\begin{pmatrix}4\\3\end{pmatrix},\quad
+\hmu=\tfrac14X\T\one=\begin{pmatrix}2\\2\end{pmatrix},\quad
+X_c=\begin{pmatrix}-2&-2\\0&-1\\0&1\\2&2\end{pmatrix}.
+\]
+\[
+\hSigma=\tfrac14X_c\T X_c=\tfrac14\begin{pmatrix}8&8\\8&10\end{pmatrix}=\begin{pmatrix}2&2\\2&5/2\end{pmatrix},\qquad\det\hSigma=1>0.
+\]
+Gauss-Jordan on $[\hSigma\mid I]$: $R_1/2$, then $R_2-2R_1$, then $2R_2$, then $R_1-R_2$ gives
+$\hSigma^{-1}=\begin{pmatrix}5/2&-2\\-2&2\end{pmatrix}$. With $x-\hmu=(2,1)\T$, $\hSigma^{-1}(x-\hmu)=(3,-2)\T$ and $d^2=6-2=4$. For
+$p=2$, $F_2(x)=1-e^{-x/2}$, so $\tau=-2\log\alpha=5.991$ at $\alpha=0.05$: the attempt is accepted.
+
+\textbf{Second check.} $L=\begin{pmatrix}\sqrt2&0\\\sqrt2&1/\sqrt2\end{pmatrix}$ ($L_{22}=\sqrt{5/2-2}$), $z=L^{-1}(x-\hmu)=(\sqrt2,-\sqrt2)\T$
+and $z\T z=4$ (Proposition~2), equal to the exact value up to $4\times10^{-15}$; $\hSigma\hSigma^{-1}=I$ exactly.
+
+% =====================================================================
+\section{Verification Table}\label{app:verify}
+% =====================================================================
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Data & Quantity & Compared with & Difference & Pass\\
+\midrule
+Small example & $d^2$ & exact fraction (4) & $4.0\times10^{-15}$ & yes\\
+Small example & $\tau$ ($p=2$) & $-2\log\alpha$ & $1.3\times10^{-13}$ & yes\\
+Simulation ($n=5000$) & $\hmu$, $\hSigma$ & true $\mu$, $\Sigma$ & max $1.56$ and $1.99$ SE & yes\\
+Simulation ($n=50$--$5000$) & error slope & $-1/2$ & $-0.505$, $-0.497$ & yes\\
+Simulation ($n=5000$) & false-alarm rate & $\alpha=0.01$ & $0.0102\in[0.0058,0.0142]$ & yes\\
+Simulation ($n=5000$) & $L$, $d^2$, $\hSigma^{-1}$ & NumPy & $\le7.1\times10^{-15}$ & yes\\
+Simulation ($n=5000$) & $\tau$, $\kappa$ & SciPy, NumPy & rel.\ $\le1.4\times10^{-13}$ & yes\\
+Simulation, stress A ($t$) & false-alarm rate & $\alpha=0.01$ & $0.053$, fails as expected & yes\\
+Simulation, stress B (copy) & Cholesky & & stops: $\hSigma$ singular & yes\\
+Real data & $\hSigma$, $L$, $\hSigma^{-1}$, $d^2$, $\kappa$ & NumPy & rel.\ $\le6.4\times10^{-16}$ & yes\\
+Real data & $\tau$ ($p=21$) & SciPy & $1.5\times10^{-12}$ & yes\\
+Real data & EER, 4 detectors & published~\cite{km09} & $0.0000$ & yes\\
+Real data & $d^2$, H $+$ DD and pinv & H $+$ UD & rel.\ $\le2.0\times10^{-14}$ & yes\\
+Real data & event matrix & $At=x$ & $4.6\times10^{-15}$ & yes\\
+Real data & jitter formula & Monte Carlo & rel.\ $\le2.8\%$ & yes\\
+\bottomrule
+\end{tabular}
+\caption{Every number is printed by a script in \code{src/} (logs in \code{docs/}).}
+\end{table}
+
+\end{document}
