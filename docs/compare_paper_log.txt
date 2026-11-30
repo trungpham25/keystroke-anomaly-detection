@@ -9,6 +9,15 @@ Manhattan (scaled)      0.0962 (0.0694)  0.0962 (0.0694)     -0.0000
 Manhattan               0.1529 (0.0925)  0.1529 (0.0925)     +0.0000
 Euclidean               0.1706 (0.0952)  0.1706 (0.0952)     +0.0000
 
+=== 95% confidence intervals for the mean EER ===
+mean +/- 1.96 s / sqrt(51), where s is the std. dev. of the 51 per-subject EERs
+Mahalanobis            0.1101  [0.0924, 0.1278]
+Mahalanobis (log H)    0.0996  [0.0859, 0.1133]
+Manhattan (scaled)     0.0962  [0.0772, 0.1152]
+Manhattan              0.1529  [0.1275, 0.1783]
+Euclidean              0.1706  [0.1445, 0.1968]
+paired difference, log H minus raw: mean -0.0105, 95% interval [-0.0185, -0.0024]; log H is lower for 33 of 51 subjects, equal for 2
+
 === Affine invariance of the Mahalanobis distance (subject s002) ===
 H + UD versus H + DD: max relative difference in d^2 = 1.7e-15  (the map (H, UD) -> (H, DD) is linear and invertible)
 all 31 features with numpy.linalg.pinv versus H + UD: max relative difference = 2.0e-14

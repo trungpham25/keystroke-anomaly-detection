@@ -40,6 +40,7 @@ from methods import (my_mle, my_cholesky, my_mahalanobis2, my_euclidean, my_manh
                      my_log_columns, my_threshold, my_flag, my_rate)
 
 LOG = []
+Z_95 = 1.959964      # 97.5% standard normal quantile (my_normal_quantile(0.975))
 
 
 def out(s=""):
@@ -122,6 +123,19 @@ def main():
             out(f"{name:22s} {ours:>16s} {'(not in paper)':>16s} {'':>11s}")
 
     # ---- linear-algebra checks on the genuine subject
+    # ---- uncertainty: 95% intervals (central limit theorem over the 51 subjects)
+    out("\n=== 95% confidence intervals for the mean EER ===")
+    out("mean +/- 1.96 s / sqrt(51), where s is the std. dev. of the 51 per-subject EERs")
+    for name in detectors:
+        e = np.array(eers[name])
+        half = Z_95 * e.std(ddof=1) / np.sqrt(e.size)
+        out(f"{name:22s} {e.mean():.4f}  [{e.mean() - half:.4f}, {e.mean() + half:.4f}]")
+    diff = np.array(eers["Mahalanobis (log H)"]) - np.array(eers["Mahalanobis"])
+    half = Z_95 * diff.std(ddof=1) / np.sqrt(diff.size)
+    out(f"paired difference, log H minus raw: mean {diff.mean():+.4f}, 95% interval "
+        f"[{diff.mean() - half:+.4f}, {diff.mean() + half:+.4f}]; log H is lower for "
+        f"{int((diff < 0).sum())} of {diff.size} subjects, equal for {int((diff == 0).sum())}")
+
     out("\n=== Affine invariance of the Mahalanobis distance (subject " + GENUINE + ") ===")
     hdd = g["H"] + g["DD"]
     tr_a, te_a, im_a = subject_split(df, hud, GENUINE)
