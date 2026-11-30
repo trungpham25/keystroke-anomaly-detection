@@ -73,7 +73,10 @@ One person enrolls by typing the phrase (default `.tie5Roanl`, about 25 to 35 ti
 phrase needs fewer), then anyone can test: the page fits N(μ̂, Σ̂) to the enrollment typings and
 shows d², the threshold and "you" or "not you". A slider adds timing noise to show the
 jitter defense. The math is the same as in `src/methods.py`, written in JavaScript (checked
-against the Python code to 10⁻¹³). Profiles are saved in the browser and can be exported to a file.
+against the Python code to 10⁻¹³). Profiles are saved in the browser and can be exported to a file;
+a profile placed in `demo/builtin_profile.js` loads automatically. Two buttons score real attempts
+by the 51 CMU subjects (`demo/cmu_strangers.js`, made by `python demo/build_demo_data.py`) against
+the enrolled profile, so "someone else" can be shown without a second person.
 
 ## Data
 

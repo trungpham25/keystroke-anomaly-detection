@@ -101,10 +101,11 @@
           <option value="chi2">chi-squared quantile (theory)</option>
         </select>
         <label for="alpha">&alpha;</label>
-        <select id="alpha"><option>0.01</option><option selected>0.05</option><option>0.10</option></select>
+        <select id="alpha"><option>0.01</option><option>0.05</option><option selected>0.10</option><option>0.20</option></select>
       </div>
       <div class="small" id="thrInfo"></div>
       <div class="row" style="margin-top:10px">
+        <button id="builtinBtn">Load built-in profile</button>
         <button id="exportBtn">Export profile</button>
         <button id="importBtn">Import profile</button>
         <input type="file" id="importFile" accept="application/json" style="display:none">
@@ -130,6 +131,17 @@
   </div>
 
   <div class="card" style="margin-top:16px">
+    <h2>Strangers from the CMU dataset</h2>
+    <div class="small">Real attempts at <code>.tie5Roanl</code> by the 51 subjects of the CMU Keystroke Dynamics
+      Benchmark (sessions 5 to 8), scored against the enrolled profile. The jitter slider applies to them too.</div>
+    <div class="row" style="margin-top:8px">
+      <button id="cmuOne" class="primary">Score a random CMU typist</button>
+      <button id="cmuAll">Score all 51 CMU typists (one attempt each)</button>
+    </div>
+    <div id="cmuInfo" class="msg"></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
     <h2>Test history</h2>
     <div class="stats" style="margin-bottom:10px">
       <div class="stat"><b id="faRate">-</b>enrolled person rejected</div>
@@ -148,6 +160,8 @@
     &Sigma;&#770; = LL<sup>T</sup>, d&sup2; = ||L<sup>-1</sup>(x - &mu;&#770;)||&sup2;, features H and UD as in the CMU data.</p>
 </main>
 
+<script src="cmu_strangers.js"></script>
+<script src="builtin_profile.js"></script>
 <script>
 "use strict";
 // ======================================================================
@@ -281,12 +295,18 @@ const P = () => 2 * K() - 1;
 function save() {
   try { localStorage.setItem(storeKey(), JSON.stringify({ phrase, enroll })); } catch (e) {}
 }
+function builtinFor(ph) {
+  const b = window.BUILTIN_PROFILE;
+  return b && b.phrase === ph && Array.isArray(b.enroll) && b.enroll.length ? b : null;
+}
 function load() {
   enroll = [];
   try {
     const d = JSON.parse(localStorage.getItem(storeKey()) || "null");
     if (d && d.phrase === phrase && Array.isArray(d.enroll)) enroll = d.enroll;
   } catch (e) {}
+  // no saved typings in this browser: start from the built-in profile, if there is one
+  if (!enroll.length && builtinFor(phrase)) enroll = builtinFor(phrase).enroll.map(x => x.slice());
 }
 
 // ======================================================================
@@ -300,7 +320,7 @@ function fit() {
   if (n < p + 2) {
     $("statNeed").textContent = `${p + 2 - n} more`;
     $("thrInfo").textContent = `Need at least p + 2 = ${p + 2} typings so that Sigma_hat is invertible ` +
-      `and the threshold can be calibrated (recommended: ${Math.ceil(1.5 * p)} or more).`;
+      `and the threshold can be calibrated (recommended: about ${5 * p} for a reliable demo).`;
     return;
   }
   const X = enroll.map(x => transform(x, k, logH));
@@ -324,7 +344,7 @@ function fit() {
   const kind = $("thrKind").value;
   model = { m, L, logH, tau: kind === "chi2" ? tauChi2 : tauLoo, tauChi2, tauLoo, kind,
             trace: logH ? null : jitterTrace(L, eventMatrix(k)) };
-  $("statNeed").textContent = n < 1.5 * p ? "ok (more helps)" : "ready";
+  $("statNeed").textContent = n < 4 * p ? "ok (more helps)" : "ready";
   const fa = loo.filter(v => v > tauChi2).length / Math.max(loo.length, 1);
   $("thrInfo").innerHTML =
     `chi-squared &tau; = ${tauChi2.toFixed(1)} (p = ${p}, &alpha; = ${alpha}); calibrated &tau; = ${tauLoo.toFixed(1)}. ` +
@@ -346,9 +366,41 @@ function scoreTest(keys) {
   const d2 = mahalanobis2(xJit, model.m, model.L);
   const you = d2 <= model.tau;
   const who = $("who").value;
-  history.unshift({ who, sigmaMs: sigma * 1000, d2, tau: model.tau, you });
+  history.unshift({ who, label: who === "me" ? "enrolled person" : "someone else",
+                    sigmaMs: sigma * 1000, d2, tau: model.tau, you });
   renderResult(d2, you, d2clean, sigma);
   renderHistory();
+}
+
+// A stored CMU attempt has features, not key times. Jitter is applied as x + A e,
+// which is exactly what shifting every key event by e does (Proposition 4).
+function jitterFeatures(x, sigma) {
+  if (sigma === 0) return x.slice();
+  const A = eventMatrix(K()), e = A[0].map(() => sigma * gaussian());
+  return x.map((v, i) => v + A[i].reduce((s, a, j) => s + a * e[j], 0));
+}
+function scoreStranger(att, record) {
+  const sigma = parseFloat($("sigma").value) / 1000;
+  const xClean = transform(att.x, K(), model.logH);
+  const d2clean = mahalanobis2(xClean, model.m, model.L);
+  const d2 = mahalanobis2(transform(jitterFeatures(att.x, sigma), K(), model.logH), model.m, model.L);
+  const you = d2 <= model.tau;
+  if (record) {
+    history.unshift({ who: "other", label: `CMU ${att.subject} (session ${att.session}, rep ${att.rep})`,
+                      sigmaMs: sigma * 1000, d2, tau: model.tau, you });
+    renderResult(d2, you, d2clean, sigma);
+    renderHistory();
+  }
+  return { d2, you };
+}
+function cmuReady() {
+  if (!window.CMU_STRANGERS) { $("cmuInfo").textContent = "cmu_strangers.js was not found next to this page."; return false; }
+  if (phrase !== window.CMU_STRANGERS.phrase) {
+    $("cmuInfo").textContent = `The CMU subjects typed "${window.CMU_STRANGERS.phrase}"; switch to that phrase to use them.`;
+    return false;
+  }
+  if (!model) { $("cmuInfo").textContent = "Enroll first (or load the built-in profile)."; return false; }
+  return true;
 }
 function renderResult(d2, you, d2clean, sigma) {
   const r = $("result");
@@ -375,9 +427,9 @@ function renderHistory() {
   $("detRate").textContent = oth.length ? `${oth.filter(h => !h.you).length} / ${oth.length}` : "-";
   $("nTests").textContent = history.length;
   $("hist").innerHTML = history.map((h, i) =>
-    `<tr><td>${history.length - i}</td><td>${h.who === "me" ? "enrolled person" : "someone else"}</td>` +
+    `<tr><td>${history.length - i}</td><td>${h.label}</td>` +
     `<td>${h.sigmaMs.toFixed(0)}</td><td>${h.d2.toFixed(1)}</td><td>${h.tau.toFixed(1)}</td>` +
-    `<td style="color:var(${h.you ? "--good" : "--bad"})">${h.you ? "you" : "not you"}</td></tr>`).join("");
+    `<td style="color:var(${h.you ? "--good" : "--bad"})">${h.summary || (h.you ? "you" : "not you")}</td></tr>`).join("");
 }
 
 // ======================================================================
@@ -447,6 +499,34 @@ $("resetBtn").onclick = () => {
   enroll = []; save(); history = []; renderHistory(); fit(); msg("Profile reset.", "warn");
 };
 $("clearHist").onclick = () => { history = []; renderHistory(); };
+$("cmuOne").onclick = () => {
+  if (!cmuReady()) return;
+  const all = window.CMU_STRANGERS.attempts;
+  const att = all[Math.floor(Math.random() * all.length)];
+  const r = scoreStranger(att, true);
+  $("cmuInfo").textContent = `CMU subject ${att.subject}: d² = ${r.d2.toFixed(1)}, ${r.you ? "accepted as you" : "rejected: not you"}.`;
+};
+$("cmuAll").onclick = () => {
+  if (!cmuReady()) return;
+  const bySubject = {};
+  for (const a of window.CMU_STRANGERS.attempts) (bySubject[a.subject] = bySubject[a.subject] || []).push(a);
+  const picks = Object.values(bySubject).map(list => list[Math.floor(Math.random() * list.length)]);
+  const res = picks.map(a => scoreStranger(a, false));
+  const caught = res.filter(r => !r.you).length;
+  const med = quantile(res.map(r => r.d2), 0.5);
+  const sigmaMs = parseFloat($("sigma").value);
+  history.unshift({ who: "summary", label: `all ${picks.length} CMU typists`, sigmaMs,
+                    d2: med, tau: model.tau, you: caught < picks.length / 2, summary: `${caught}/${picks.length} caught` });
+  renderHistory();
+  $("cmuInfo").textContent = `Caught ${caught} of ${picks.length} CMU typists (median d² ${med.toFixed(1)}, ` +
+    `threshold ${model.tau.toFixed(1)}${sigmaMs ? `, noise ${sigmaMs} ms` : ""}).`;
+};
+$("builtinBtn").onclick = () => {
+  const b = builtinFor(phrase);
+  if (!b) { msg(`No built-in profile for "${phrase}".`, "bad"); return; }
+  enroll = b.enroll.map(x => x.slice()); save(); history = []; renderHistory(); fit();
+  msg(`Loaded the built-in profile (${enroll.length} typings).`, "good");
+};
 $("exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify({ phrase, enroll }, null, 1)], { type: "application/json" });
   const a = document.createElement("a");
