@@ -66,6 +66,15 @@ Each script can also be run on its own, for example `python src/compare_paper.py
 Following the course rules, the method uses NumPy only; `numpy.linalg` and `scipy.stats`
 are used only to check our results.
 
+## Live demo
+
+`demo/typing_demo.html` is a single file that runs in any browser, offline (double-click it).
+One person enrolls by typing the phrase (default `.tie5Roanl`, about 25 to 35 times; a shorter
+phrase needs fewer), then anyone can test: the page fits N(μ̂, Σ̂) to the enrollment typings and
+shows d², the threshold and "you" or "not you". A slider adds timing noise to show the
+jitter defense. The math is the same as in `src/methods.py`, written in JavaScript (checked
+against the Python code to 10⁻¹³). Profiles are saved in the browser and can be exported to a file.
+
 ## Data
 
 **CMU Keystroke Dynamics Benchmark**, <https://www.cs.cmu.edu/~keystroke/>.
