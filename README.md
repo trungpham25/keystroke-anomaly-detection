@@ -44,7 +44,9 @@ logged because 10.8% of its values are negative.
 For the single subject s002 the false-alarm rate at α = 0.01 is 0.340 (raw) and 0.350 (log H),
 with detection 0.875 and 0.900. The detector catches most impostors, but it rejects the real
 typist far more often than α promises. A small ridge on Σ̂ does not help (the condition number
-is only 134 with log H), so the cause is the data, not the arithmetic.
+is only 134 with log H), so the cause is the data, not the arithmetic. The upper tail is far too
+heavy: the 99th percentile of d² on s002's test attempts is 173 (log H; 234 raw) against 38.9
+for χ²₂₁, and the false-alarm rate in test session 8 alone is 1.00.
 
 ### Do the assumptions hold?
 
@@ -54,7 +56,7 @@ on the real data (subject s002, log H).
 | Assumption | Simulated data | Real data |
 |---|---|---|
 | A1 independent rows | passes | **fails:** the user is still learning in session 1; lag-1 autocorrelation of the features has median 0.24 |
-| A2 multivariate normal | passes (KS p = 0.47) | **fails:** 11 of 21 features non-normal (12 with raw features), mostly the UD features; KS p < 1e-24 |
+| A2 multivariate normal | passes (KS p = 0.47) | **fails:** 11 of 21 features non-normal with log H (12 raw): 9 of the 10 UD features (`UD.e.five` passes), plus `H.t` and `H.o` (raw: `H.t`, `H.i`, `H.n`); KS p < 1e-24 |
 | A3 Σ̂ positive definite | passes (condition number 2.6) | holds after dropping the 10 redundant DD columns (31 features: rank 21, Cholesky stops); condition number 1602 raw, 134 log H |
 | A4 n ≫ p | n/p = 1000 | n/p = 9.5; false-alarm rate 0.90, 0.53, 0.35 when fitting on the first 50, 100, 200 attempts |
 | A5 stable over time | passes | **fails:** false-alarm rate in sessions 5-8 is 0.18, 0.08, 0.14, 1.00 |
@@ -72,7 +74,13 @@ equal-error rate (EER). Our Mahalanobis detector uses the 21 features H and UD (
 log H); the Euclidean, Manhattan and scaled Manhattan baselines use all 31 features, as in the
 paper. Two linear-algebra checks are printed too: Mahalanobis on H + DD gives the same d² as on
 H + UD (the map between them is linear and invertible), and all 31 features with a
-pseudo-inverse give the same d² as the 21 features.
+pseudo-inverse give the same d² as the 21 features (differences 1.7e-15 and 2e-14).
+
+Result: the mean EER of our detector is 0.1101 (standard deviation 0.0645), identical to the
+published value, and 0.0996 with log H, which lowers the EER for 33 of the 51 subjects. The
+scaled Manhattan detector (0.0962) is still the best of the five; Manhattan (0.1529) and
+Euclidean (0.1706) are worse. Per subject, the Mahalanobis EER ranges from 0.010 (s036) to
+0.284 (s032); for s002 it is 0.265 (see `docs/eer_by_subject.csv`).
 
 **RQ3 (`run_jitter.py`).** The defense delays every key press and release by independent noise
 with standard deviation σ. With key-event times t and features x = A t (A is the 21 × 22 matrix
@@ -81,6 +89,14 @@ attackers are compared on raw features, for σ from 0 to 300 ms with 20 noise dr
 (1) keeps the model fitted on clean typing, where the mean d² of the real typist grows by
 exactly σ² tr(Σ⁻¹ A Aᵀ) and we count how often the typist is still accepted, and
 (2) refits on noisy typing, where we measure the EER.
+
+Result: the predicted mean d² (clean value + σ² tr(Σ⁻¹ A Aᵀ)) matches the observed value for
+every subject and noise level, within 2.8% for the worst subject. With the clean model, 83% of
+the genuine attempts (averaged over the 51 subjects) are accepted without noise; this falls to 46% at σ = 10 ms,
+9% at 20 ms and 1% at 30 ms. For scale, the mean time between key presses is 249 ms. An
+attacker who refits is hurt much less: the mean EER rises from 0.110 to 0.151 at σ = 20 ms,
+0.263 at 150 ms and 0.311 at 300 ms (guessing would give 0.5). Full table:
+`docs/jitter_results.csv`.
 
 ## Repository layout
 
@@ -94,7 +110,7 @@ exactly σ² tr(Σ⁻¹ A Aᵀ) and we count how often the typist is still accep
 | `src/*.py` (others) | Data loading and the scripts that produce every result (see below) |
 | `data/` | The dataset, downloaded by the code (not stored in Git) |
 | `figures/` | Every figure, produced by the scripts |
-| `docs/` | Iteration 2 and 3 reports (PDF and LaTeX source), logs and tables written by the scripts (including `verification_simulation.csv` and `verification_real.csv`), project plan (task table, timeline, contributions) |
+| `docs/` | Iteration 2 and 3 reports (PDF and LaTeX source), the logs and tables written by the scripts (`*_log.txt`, `data_summary.txt`, `simulation_table.csv`, `verification_simulation.csv`, `verification_real.csv`, `eer_by_subject.csv`, `jitter_results.csv`), project plan (task table, timeline, contributions) |
 
 ### The algorithm in `src/methods.py`
 
@@ -136,7 +152,9 @@ python src/run_all.py
 
 `run_all.py` downloads the dataset if it is missing and then runs the scripts below in the same
 order (7 steps), regenerating every number, table and figure (about 30 seconds). All parameters are in `src/config.py`; the random seed
-is fixed, so the results are the same on every run.
+is fixed, so the results are the same on every run. Quantities at rounding level (about
+1e-15, such as `max |cov(Z) − I|` or the pivot of the singular matrix) can differ in the last
+digits between machines and NumPy versions.
 
 | Script | What it produces |
 |---|---|
@@ -165,11 +183,14 @@ truth is known, and the real data compared with library results.
   Σ̂ Σ̂⁻¹ = I exactly.
 - **Simulation (p = 5, n = 5000, seed 0):** false-alarm rate 0.0102 for a target of 0.01 (3
   standard errors: ±0.0042); detection 0.603 on 20,000 attacks against 0.604 from theory.
-- **Libraries:** all 24 comparisons (10 on simulated data, 14 on real data) pass at a
-  tolerance of 1e-8. Our Σ̂, L, Σ̂⁻¹, d², condition number and χ² threshold agree with
-  `np.cov`, `np.linalg.cholesky`, `np.linalg.inv`, `np.linalg.cond` and `scipy.stats.chi2`
-  to rounding level (relative errors about 1e-16). The full list is in the two
-  `verification_*.csv` files.
+- **Libraries and truth:** all 24 checks (10 on simulated data, 14 on real data) pass. 22 are
+  library comparisons at a tolerance of 1e-8: our Σ̂, L, Σ̂⁻¹, d², condition number and χ²
+  threshold agree with `np.cov`, `np.linalg.cholesky`, `np.linalg.inv`, `np.linalg.cond` and
+  `scipy.stats.chi2` with relative errors of at most 1.4e-13 (the condition number; 5e-14 or
+  smaller for the rest). The absolute difference in d² on real data is up to 8.7e-11 because
+  some impostor attempts have d² in the tens of thousands (relative error 6e-16). The other 2
+  checks compare μ̂ and Σ̂ with the true values (largest errors 1.56 and 1.99 standard errors,
+  limit 3). The full list is in the two `verification_*.csv` files.
 
 ## Data
 
