@@ -169,9 +169,36 @@ body.audience .wrap { padding-bottom: 64px; }
                font-size: 0.8rem; padding: 5px 10px; opacity: 0.7; }
 .view-toggle:hover, .view-toggle:focus-visible { opacity: 1; }
 footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width: 80ch; }
+.playhead { stroke: var(--cobalt); stroke-width: 1.5; opacity: 0.55; }
 @media (prefers-reduced-motion: no-preference) {
   .verdict { transition: background-color 0.25s, border-color 0.25s; }
-  .gauge-fill, .meter > i { transition: width 0.3s ease; }
+  .meter > i { transition: width 0.3s ease; }
+  .gauge-fill { transition: width 0.75s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s; }
+  .gauge-tick { animation: tickIn 0.35s ease-out 0.15s both; }
+
+  /* replay of a typing at its real speed: each key bar grows for exactly as long as the key was held */
+  .anim-bar { transform-box: fill-box; transform-origin: left center; animation: grow var(--dur) linear var(--delay) both; }
+  .anim-label { transform-box: fill-box; animation: rise 0.16s ease-out var(--delay) both; }
+  .anim-ghost { animation: fadeIn 0.45s ease-out var(--delay, 0s) both; }
+  .playhead.run { animation: sweep var(--dur) linear both, fadeOut 0.4s ease var(--dur) forwards; }
+
+  .slot.fresh { animation: slotIn 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+  .verdict.reveal .who { animation: stamp 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
+  .verdict.match.reveal { animation: ring 0.9s ease-out both; }
+  .verdict.unknown.reveal { animation: shake 0.42s ease-in-out 0.12s both; }
+  #typebox.nope { animation: shake 0.36s ease-in-out; }
+
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes sweep { from { transform: translateX(0); } to { transform: translateX(var(--dx)); } }
+  @keyframes tickIn { from { opacity: 0; transform: scaleY(0.2); } to { opacity: 1; transform: none; } }
+  @keyframes slotIn { from { opacity: 0.2; transform: scale(0.82); } to { opacity: 1; transform: none; } }
+  @keyframes stamp { from { opacity: 0; transform: scale(1.3); letter-spacing: 0.16em; } to { opacity: 1; transform: none; } }
+  @keyframes ring { from { box-shadow: 0 0 0 0 var(--match); } to { box-shadow: 0 0 0 16px transparent; } }
+  @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); }
+                     60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
 }
 </style>
 </head>
@@ -548,21 +575,34 @@ function renderPeople() {
     el.onclick = () => { active = +el.dataset.i; renderPeople(); updateModeText(); };
   $("needNote").textContent = mode === "enroll" ? `adding typings to ${people[active].name}` : "";
 }
-function renderSlots() {
+function renderSlots(list = round) {
   const k = roundSize();
   const cells = [];
   for (let i = 0; i < k; i++) {
-    const a = round[i];
+    const a = list[i];
     if (!a) cells.push(`<div class="slot">typing ${i + 1}<b>&ndash;</b></div>`);
-    else cells.push(`<div class="slot ${a.match ? "match" : "unknown"}">typing ${i + 1}<b>${a.match ? escapeHtml(a.match) : "unknown"}</b></div>`);
+    else cells.push(`<div class="slot ${a.match ? "match" : "unknown"}${i === list.length - 1 ? " fresh" : ""}">typing ${i + 1}<b>${a.match ? escapeHtml(a.match) : "unknown"}</b></div>`);
   }
   $("slots").innerHTML = cells.join("");
 }
+const motionOK = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function renderVerdict(state, who, why) {
   const v = $("verdict");
   v.className = "verdict" + (state ? " " + state : "");
   $("verdictWho").textContent = who;
   $("verdictWhy").textContent = why;
+  if (state) { void v.offsetWidth; v.classList.add("reveal"); }   // restart the reveal animation
+}
+const fmtD2 = v => v >= 1000 ? v.toExponential(1) : v.toFixed(1);
+function countUp(el, to, ms = 700) {
+  if (!motionOK() || !isFinite(to)) { el.textContent = fmtD2(to); return; }
+  const t0 = performance.now();
+  const step = now => {
+    const u = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - u, 3);
+    el.textContent = fmtD2(to * e);
+    if (u < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 function renderGauge(res) {
   if (!res || !res.scores.length) {
@@ -572,37 +612,110 @@ function renderGauge(res) {
   $("gauge").innerHTML = res.scores.map(s => {
     const w = Math.min(100, 100 * s.d2 / top), t = 100 * s.tau / top;
     return `<div class="gauge-row"><span>${escapeHtml(s.name)}</span>
-      <span class="gauge-track"><span class="gauge-fill ${s.ratio <= 1 ? "hit" : ""}" style="width:${w}%"></span>
+      <span class="gauge-track"><span class="gauge-fill ${s.ratio <= 1 ? "hit" : ""}" style="width:0%" data-w="${w}"></span>
       <span class="gauge-tick" style="left:${t}%"></span></span>
-      <span class="num" style="text-align:right">${s.d2 >= 1000 ? s.d2.toExponential(1) : s.d2.toFixed(1)}</span></div>`;
+      <span class="num" style="text-align:right" data-v="${s.d2}">0.0</span></div>`;
   }).join("");
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const f of $("gauge").querySelectorAll(".gauge-fill")) f.style.width = f.dataset.w + "%";
+  }));
+  for (const n of $("gauge").querySelectorAll("[data-v]")) countUp(n, parseFloat(n.dataset.v));
 }
+
 // timing trace: one bar per key from press to release, alternating lanes so overlaps stay visible
-function renderTrace(xRaw, ghostRaw, label) {
-  const svg = $("trace"), W = 760, H = 170, left = 34, right = 14, laneY = [44, 82], barH = 22;
-  const ev = eventsFromFeatures(xRaw, K), gh = ghostRaw ? eventsFromFeatures(ghostRaw, K) : null;
-  const end = Math.max(ev.release[K - 1], gh ? gh.release[K - 1] : 0) * 1000;
-  const span = niceCeil(end), x = ms => left + (W - left - right) * ms / span;
-  const keys = [...PHRASE.split(""), "↵"];
-  const css = getComputedStyle(document.documentElement);
-  const col = n => css.getPropertyValue(n).trim();
+const TRACE = { W: 760, H: 170, left: 34, right: 14, laneY: [44, 82], barH: 22 };
+const MONO = "IBM Plex Mono, Consolas, monospace";
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const traceX = span => ms => TRACE.left + (TRACE.W - TRACE.left - TRACE.right) * ms / span;
+function traceAxis(span) {
+  const { W, H, right } = TRACE, x = traceX(span);
   let g = "";
-  const step = span / 5;
-  for (let t = 0; t <= span + 1e-9; t += step) {
-    g += `<line x1="${x(t)}" y1="24" x2="${x(t)}" y2="${H - 34}" stroke="${col("--grid")}" stroke-width="1"/>`;
-    g += `<text x="${x(t)}" y="${H - 18}" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="11" fill="${col("--ink-soft")}">${Math.round(t)}</text>`;
+  for (let t = 0; t <= span + 1e-9; t += span / 5) {
+    g += `<line x1="${x(t)}" y1="24" x2="${x(t)}" y2="${H - 34}" stroke="${cssVar("--grid")}" stroke-width="1"/>`;
+    g += `<text x="${x(t)}" y="${H - 18}" text-anchor="middle" font-family="${MONO}" font-size="11" fill="${cssVar("--ink-soft")}">${Math.round(t)}</text>`;
   }
-  g += `<text x="${W - right}" y="${H - 4}" text-anchor="end" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="11" fill="${col("--ink-soft")}">ms</text>`;
-  for (let k = 0; k < K; k++) {
-    const y = laneY[k % 2];
-    if (gh) g += `<rect x="${x(gh.press[k] * 1000)}" y="${y - 4}" width="${Math.max(2, x(gh.release[k] * 1000) - x(gh.press[k] * 1000))}" height="${barH + 8}" fill="none" stroke="${col("--ghost")}" stroke-width="1.5" rx="1"/>`;
-    const x0 = x(ev.press[k] * 1000), w = Math.max(2, x(ev.release[k] * 1000) - x0);
-    g += `<rect x="${x0}" y="${y}" width="${w}" height="${barH}" fill="${col("--cobalt")}" rx="1"/>`;
-    g += `<text x="${x0 + w / 2}" y="${y - 8}" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="12" font-weight="500" fill="${col("--ink")}">${escapeHtml(keys[k])}</text>`;
-  }
-  svg.innerHTML = g;
-  $("traceCaption").textContent = label;
+  return g + `<text x="${W - right}" y="${H - 4}" text-anchor="end" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="11" fill="${cssVar("--ink-soft")}">ms</text>`;
 }
+function ghostRects(gh, x, animate) {
+  let g = "";
+  for (let k = 0; k < K; k++) {
+    const y = TRACE.laneY[k % 2], x0 = x(gh.press[k] * 1000);
+    g += `<rect class="${animate ? "anim-ghost" : ""}" style="--delay:${k * 35}ms" x="${x0}" y="${y - 4}"
+      width="${Math.max(2, x(gh.release[k] * 1000) - x0)}" height="${TRACE.barH + 8}" fill="none"
+      stroke="${cssVar("--ghost")}" stroke-width="1.5" rx="1"/>`;
+  }
+  return g;
+}
+// replay = true plays the typing back at its real speed; returns how long that takes in ms
+function renderTrace(xRaw, ghostRaw, label, replay = false) {
+  stopLive();
+  const { H, laneY, barH } = TRACE, keys = [...PHRASE.split(""), "↵"];
+  const ev = eventsFromFeatures(xRaw, K), gh = ghostRaw ? eventsFromFeatures(ghostRaw, K) : null;
+  const endMs = ev.release[K - 1] * 1000;
+  const span = niceCeil(Math.max(endMs, gh ? gh.release[K - 1] * 1000 : 0)), x = traceX(span);
+  replay = replay && motionOK();
+  const rate = Math.max(1, endMs / 2500);                    // slow typists are played back faster, at most 2.5 s
+  let g = traceAxis(span) + (gh ? ghostRects(gh, x, true) : "");
+  for (let k = 0; k < K; k++) {
+    const y = laneY[k % 2], pressMs = ev.press[k] * 1000, holdMs = Math.max(1, (ev.release[k] - ev.press[k]) * 1000);
+    const x0 = x(pressMs), w = Math.max(2, x(ev.release[k] * 1000) - x0);
+    const timing = `style="--delay:${(pressMs / rate).toFixed(0)}ms;--dur:${(holdMs / rate).toFixed(0)}ms"`;
+    g += `<rect class="${replay ? "anim-bar" : ""}" ${timing} x="${x0}" y="${y}" width="${w}" height="${barH}" fill="${cssVar("--cobalt")}" rx="1"/>`;
+    g += `<text class="${replay ? "anim-label" : ""}" ${timing} x="${x0 + w / 2}" y="${y - 8}" text-anchor="middle" font-family="${MONO}"
+      font-size="12" font-weight="500" fill="${cssVar("--ink")}">${escapeHtml(keys[k])}</text>`;
+  }
+  if (replay) g += `<line class="playhead run" style="--dx:${(x(endMs) - x(0)).toFixed(1)}px;--dur:${(endMs / rate).toFixed(0)}ms"
+      x1="${x(0)}" x2="${x(0)}" y1="24" y2="${H - 34}"/>`;
+  $("trace").innerHTML = g;
+  $("traceCaption").textContent = label;
+  return replay ? endMs / rate : 0;
+}
+
+// live drawing while someone types: each bar grows while its key is held down
+let live = null;
+function startLive(t0) {
+  stopLive();
+  const ghostRaw = mode === "enroll" && models[active] && models[active].ok ? models[active].rawMean : null;
+  const gh = ghostRaw ? eventsFromFeatures(ghostRaw, K) : null;
+  const span = niceCeil(Math.max(2000, gh ? gh.release[K - 1] * 1000 * 1.15 : 0)), x = traceX(span);
+  const svg = $("trace");
+  svg.innerHTML = traceAxis(span) + (gh ? ghostRects(gh, x, false) : "") +
+    `<line class="playhead" x1="${x(0)}" x2="${x(0)}" y1="24" y2="${TRACE.H - 34}"/>`;
+  live = { t0, span, x, bars: [], raf: 0, head: svg.lastElementChild };
+  $("traceCaption").textContent = "recording your rhythm";
+}
+function liveDown(idx, key, code, t) {
+  if (!live || idx === 0) startLive(t);
+  const ns = "http://www.w3.org/2000/svg", y = TRACE.laneY[idx % 2], ms = t - live.t0;
+  const rect = document.createElementNS(ns, "rect");
+  for (const [a, v] of [["x", live.x(ms)], ["y", y], ["width", 2], ["height", TRACE.barH], ["rx", 1], ["fill", cssVar("--cobalt")]]) rect.setAttribute(a, v);
+  const text = document.createElementNS(ns, "text");
+  for (const [a, v] of [["x", live.x(ms)], ["y", y - 8], ["font-family", MONO], ["font-size", 12], ["fill", cssVar("--ink")]]) text.setAttribute(a, v);
+  text.textContent = key === "Enter" ? "↵" : key.length === 1 ? key : "?";
+  live.head.before(rect, text);
+  live.bars.push({ rect, text, code, start: ms, end: null });
+  if (!live.raf) live.raf = requestAnimationFrame(liveTick);
+}
+function liveUp(code, t) {
+  if (!live) return;
+  const b = [...live.bars].reverse().find(b => b.code === code && b.end === null);
+  if (b) { b.end = t - live.t0; sizeBar(b, b.end); }
+}
+function sizeBar(b, ms) {
+  const w = Math.max(2, live.x(ms) - live.x(b.start));
+  b.rect.setAttribute("width", w);
+  b.text.setAttribute("x", live.x(b.start) + w / 2);
+  b.text.setAttribute("text-anchor", "middle");
+}
+function liveTick(now) {
+  if (!live) return;
+  const ms = now - live.t0;
+  for (const b of live.bars) if (b.end === null) sizeBar(b, ms);
+  const hx = live.x(Math.min(ms, live.span));
+  live.head.setAttribute("x1", hx); live.head.setAttribute("x2", hx);
+  live.raf = ms < live.span * 3 ? requestAnimationFrame(liveTick) : 0;
+}
+function stopLive() { if (live && live.raf) cancelAnimationFrame(live.raf); live = null; }
 function niceCeil(v) {
   const steps = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000];
   return steps.find(s => s >= v) || Math.ceil(v / 5000) * 5000;
@@ -627,31 +740,38 @@ function msg(text, cls = "") { const m = $("msg"); m.textContent = text; m.class
 // One typed or replayed attempt in Identify mode
 // ======================================================================
 function sigmaSeconds() { return parseFloat($("sigma").value) / 1000; }
-function scoreAttempt(xRaw, typist) {
-  if (!models.some(m => m.ok)) { msg("Enroll someone first: switch to Enroll a person.", "bad"); return; }
+// replay = true plays the attempt back first and shows the result when the replay ends;
+// returns the replay length in ms (0 when the result is shown at once)
+function scoreAttempt(xRaw, typist, replay = false) {
+  if (!models.some(m => m.ok)) { msg("Enroll someone first: switch to Enroll a person.", "bad"); return 0; }
   const sigma = sigmaSeconds();
   const xUsed = jitterFeatures(xRaw, sigma, K);
   const res = identify(xUsed);
-  round.push(res);
   const closest = res.best;
-  renderTrace(xUsed, closest ? models[closest.i].rawMean : null,
-    closest ? `this attempt against ${closest.name}'s average rhythm, in ms` : "milliseconds from the first key press");
-  renderGauge(res);
+  const dur = renderTrace(xUsed, closest ? models[closest.i].rawMean : null,
+    closest ? `this attempt against ${closest.name}'s average rhythm, in ms` : "milliseconds from the first key press", replay);
   const k = roundSize();
-  if (round.length < k) {
-    renderSlots();
-    renderVerdict("", `Typing ${round.length} of ${k}`, `${res.match ? "Looks like " + res.match : "No match"} so far. Type the password again.`);
-    return;
-  }
-  const { winner, votes } = decideRound(round);
-  renderSlots();
-  const detail = k === 1 ? (winner ? "1 typing" : "1 typing") : `${winner ? votes[winner] : 0} of ${k} typings`;
-  renderVerdict(winner ? "match" : "unknown", winner || "Unknown",
-    winner ? `${detail} matched ${winner}.` : `No enrolled person matched at least ${Math.floor(k / 2) + 1} of ${k} typings.`);
-  history.unshift({ typist, winner, detail: k === 1 ? "" : `(${detail})`, d2: closest ? closest.d2 : NaN,
-                    tau: closest ? closest.tau : NaN, sigmaMs: Math.round(sigma * 1000) });
-  renderHistory();
-  round = [];
+  round.push(res);
+  const attempts = [...round], isLast = attempts.length >= k;
+  const decided = isLast ? decideRound(attempts) : null;
+  if (isLast) round = [];
+  const show = () => {
+    renderGauge(res);
+    renderSlots(attempts);
+    if (!isLast) {
+      renderVerdict("", `Typing ${attempts.length} of ${k}`, `${res.match ? "Looks like " + res.match : "No match"} so far. Type the password again.`);
+      return;
+    }
+    const { winner, votes } = decided;
+    const detail = k === 1 ? "1 typing" : `${winner ? votes[winner] : 0} of ${k} typings`;
+    renderVerdict(winner ? "match" : "unknown", winner || "Unknown",
+      winner ? `${detail} matched ${winner}.` : `No enrolled person matched at least ${Math.floor(k / 2) + 1} of ${k} typings.`);
+    history.unshift({ typist, winner, detail: k === 1 ? "" : `(${detail})`, d2: closest ? closest.d2 : NaN,
+                      tau: closest ? closest.tau : NaN, sigmaMs: Math.round(sigma * 1000) });
+    renderHistory();
+  };
+  if (dur) setTimeout(show, dur + 120); else show();
+  return dur;
 }
 
 // ======================================================================
@@ -661,30 +781,40 @@ const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab"]
 function restartTyping() { current = []; $("typebox").value = ""; }
 $("typebox").addEventListener("keydown", e => {
   if (e.repeat || MODIFIERS.has(e.key)) return;
-  if (e.key === "Backspace") { e.preventDefault(); restartTyping(); msg("Started this typing over."); return; }
+  if (e.key === "Backspace") { e.preventDefault(); restartTyping(); stopLive(); msg("Started this typing over."); return; }
   if (e.key === "Enter") e.preventDefault();
+  if (replaying) { e.preventDefault(); msg("Wait a moment: the CMU playback is still running."); return; }
   current.push({ ch: e.key, code: e.code, down: e.timeStamp / 1000, up: null });
+  liveDown(current.length - 1, e.key, e.code, e.timeStamp);
 });
 $("typebox").addEventListener("keyup", e => {
-  if (MODIFIERS.has(e.key)) return;
+  if (MODIFIERS.has(e.key) || replaying) return;
   for (let i = current.length - 1; i >= 0; i--)
     if (current[i].code === e.code && current[i].up === null) { current[i].up = e.timeStamp / 1000; break; }
+  liveUp(e.code, e.timeStamp);
   if (e.key === "Enter") finishTyping();
 });
+function nope() {
+  const b = $("typebox");
+  b.classList.remove("nope"); void b.offsetWidth; b.classList.add("nope");
+}
+$("typebox").addEventListener("animationend", () => $("typebox").classList.remove("nope"));
 function finishTyping() {
   const keys = current;
   restartTyping();
   const typed = keys.filter(k => k.ch !== "Enter").map(k => k.ch).join("");
   if (typed !== PHRASE || keys.length !== K || keys[keys.length - 1].ch !== "Enter") {
-    msg(`That was "${typed}". Type exactly ${PHRASE} and press Enter; this one was not counted.`, "bad"); return;
+    nope(); msg(`That was "${typed}". Type exactly ${PHRASE} and press Enter; this one was not counted.`, "bad"); return;
   }
-  if (keys.some(k => k.up === null)) { msg("A key was still held down when you pressed Enter. Not counted, try again.", "bad"); return; }
+  if (keys.some(k => k.up === null)) { nope(); msg("A key was still held down when you pressed Enter. Not counted, try again.", "bad"); return; }
   const x = featuresFromKeys(keys);
   if (mode === "enroll") {
     people[active].enroll.push(x);
     save(); refit();
     renderTrace(x, models[active].ok ? models[active].rawMean : null, `${people[active].name}'s typing ${people[active].enroll.length}`);
-    msg(`Saved typing ${people[active].enroll.length} for ${people[active].name}.`, "good");
+    const n = people[active].enroll.length;
+    msg(`Saved typing ${n} of about ${RECOMMENDED} for ${people[active].name}.` +
+        (n === RECOMMENDED ? " That is enough; a few more never hurt." : ""), "good");
   } else {
     msg("");
     scoreAttempt(x, "typed here");
@@ -706,15 +836,29 @@ function cmuBySubject() {
   return by;
 }
 function pickN(list, n) { return [...list].sort(() => Math.random() - 0.5).slice(0, n); }
+// one CMU stranger: each typing is played back at its real speed, one after another
+let replaying = false;
 $("cmuOne").onclick = () => {
-  if (!cmuReady()) return;
+  if (replaying || !cmuReady()) return;
   const by = cmuBySubject(), subjects = Object.keys(by);
   const s = subjects[Math.floor(Math.random() * subjects.length)];
-  round = [];
-  for (const a of pickN(by[s], roundSize())) scoreAttempt(a.x, `CMU ${s}`);
-  const last = history[0];
-  $("cmuInfo").textContent = `CMU subject ${s}: ${last && last.winner ? "wrongly identified as " + last.winner : "rejected as unknown"}.`;
-  msg(`These were ${roundSize() === 1 ? "a real typing" : roundSize() + " real typings"} of the password by CMU subject ${s}, a stranger to this page.`);
+  const tries = pickN(by[s], roundSize()), what = tries.length === 1 ? "a real typing" : tries.length + " real typings";
+  round = []; renderSlots();
+  const done = () => {
+    replaying = false; $("cmuOne").disabled = false;
+    const last = history[0];
+    $("cmuInfo").textContent = `CMU subject ${s}: ${last && last.winner ? "wrongly identified as " + last.winner : "rejected as unknown"}.`;
+    msg(`These were ${what} of the password by CMU subject ${s}, a stranger to this page.`);
+  };
+  replaying = true; $("cmuOne").disabled = true;
+  msg(`Playing back ${what} of the password by CMU subject ${s}.`);
+  let i = 0;
+  const next = () => {
+    const dur = scoreAttempt(tries[i].x, `CMU ${s}`, true);
+    i++;
+    setTimeout(i < tries.length ? next : done, dur ? dur + 650 : 0);
+  };
+  next();
 };
 $("cmuAll").onclick = () => {
   if (!cmuReady()) return;

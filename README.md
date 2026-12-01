@@ -72,8 +72,8 @@ are used only to check our results.
 `.tie5Roanl` about 100 times; the page fits one N(μ̂, Σ̂) per person. Anyone can then type the
 password: every typing is scored against every person (d² against that person's calibrated
 threshold), and a round of 3 typings is decided by majority, so the page answers with a name or
-"Unknown". Each attempt is drawn key by key in milliseconds against the closest person's average
-rhythm. A slider adds timing noise to show the jitter defense, and two buttons run real attempts by
+"Unknown". Each attempt is drawn key by key in milliseconds while it is typed, then compared with the
+closest person's average rhythm; CMU attempts are played back at the speed they were typed. A slider adds timing noise to show the jitter defense, and two buttons run real attempts by
 the 51 CMU subjects (`demo/cmu_strangers.js`, made by `python demo/build_demo_data.py`), who should
 all come out as Unknown. The page opens in an audience view that shows only the typing box, the
 verdict, the rhythm chart and the distances; the **Setup** button (bottom right) shows enrollment,
