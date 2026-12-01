@@ -157,6 +157,17 @@ td.num, th.num { text-align: right; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font: 600 0.78rem var(--text); }
 .pill.match { background: var(--match-soft); color: var(--match); }
 .pill.unknown { background: var(--reject-soft); color: var(--reject); }
+/* audience view: only what the people watching need; Setup shows the presenter controls */
+body.audience .presenter-only { display: none !important; }
+body.audience .grid { grid-template-columns: minmax(0, 1fr); max-width: 940px; }
+body.audience .top { max-width: 940px; }
+body.audience .wrap { padding-bottom: 64px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding-top: 12px; border-top: 1px solid var(--grid); }
+.tool-noise { flex: 1 1 260px; white-space: nowrap; }
+.tool-noise input { flex: 1 1 auto; min-width: 120px; }
+.view-toggle { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+               font-size: 0.8rem; padding: 5px 10px; opacity: 0.7; }
+.view-toggle:hover, .view-toggle:focus-visible { opacity: 1; }
 footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width: 80ch; }
 @media (prefers-reduced-motion: no-preference) {
   .verdict { transition: background-color 0.25s, border-color 0.25s; }
@@ -170,8 +181,7 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
   <header class="top">
     <div class="stack" style="gap:6px">
       <h1>Keystroke Fingerprint Lab</h1>
-      <p class="muted">Type the password below. The page measures how long you hold each key and how long you wait
-        before the next, then decides who typed it by comparing that rhythm with each enrolled person's model.</p>
+      <p class="muted">Type the password three times. The page tells who you are from your rhythm alone.</p>
     </div>
     <div class="row">
       <span class="small muted">password</span>
@@ -182,8 +192,8 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
 
   <div class="grid">
     <!-- left: console -->
-    <section class="panel stack" aria-labelledby="consoleTitle">
-      <div class="console-label">
+    <section class="panel stack" aria-label="Typing console">
+      <div class="console-label presenter-only">
         <h2 id="consoleTitle">Typing console</h2>
         <div class="seg" role="group" aria-label="Mode">
           <button id="modeTest" aria-pressed="true">Identify</button>
@@ -204,26 +214,33 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
 
       <div class="stack" style="gap:8px">
         <div class="console-label">
-          <h2>Last attempt, key by key</h2>
+          <h2>Your rhythm, key by key</h2>
           <span class="small muted" id="traceCaption">milliseconds from the first key press</span>
         </div>
         <div class="trace-box"><svg id="trace" viewBox="0 0 760 170" role="img" aria-label="Timing of the last attempt"></svg></div>
         <div class="legend">
-          <span><i class="swatch" style="background:var(--cobalt)"></i>this attempt: key held down</span>
-          <span><i class="swatch" style="background:transparent;border:1.5px solid var(--ghost)"></i>average rhythm of the closest person</span>
+          <span><i class="swatch" style="background:var(--cobalt)"></i>key held down</span>
+          <span><i class="swatch" style="background:transparent;border:1.5px solid var(--ghost)"></i>closest person's usual rhythm</span>
         </div>
       </div>
 
       <div class="stack" style="gap:8px">
-        <h2>Distance to each person</h2>
-        <div class="gauge" id="gauge"><p class="small muted">Enroll at least one person to see distances.</p></div>
-        <p class="note">Bar: squared Mahalanobis distance d&sup2; of the last attempt. Black line: that person's threshold
-          &tau;. Below the line counts as a match; the closest match wins.</p>
+        <h2>How close to each person</h2>
+        <div class="gauge" id="gauge"><p class="small muted">Type the password to see how close you are to each person.</p></div>
+        <p class="note presenter-only">Bar: squared Mahalanobis distance d&sup2; of the last attempt. Black line: that
+          person's threshold &tau;. Below the line counts as a match; the closest match wins.</p>
+      </div>
+
+      <div class="tools">
+        <button id="cmuOne">Try a CMU stranger</button>
+        <label class="inline tool-noise" for="sigma">timing noise
+          <input type="range" id="sigma" min="0" max="100" step="5" value="0">
+          <b class="mono" id="sigmaVal">0&nbsp;ms</b></label>
       </div>
     </section>
 
-    <!-- right: people and settings -->
-    <aside class="stack">
+    <!-- right: people and settings (presenter only) -->
+    <aside class="stack presenter-only">
       <section class="panel stack" aria-labelledby="peopleTitle">
         <div class="console-label"><h2 id="peopleTitle">Enrolled people</h2><span class="small muted" id="needNote"></span></div>
         <div class="people" id="people"></div>
@@ -255,8 +272,6 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
           <select id="alpha"><option>0.01</option><option>0.05</option><option>0.10</option><option selected>0.20</option></select>
           <span>Hold times</span>
           <label class="inline"><input type="checkbox" id="logH" checked> log scale</label>
-          <span>Noise &sigma;</span>
-          <div class="row" style="flex-wrap:nowrap"><input type="range" id="sigma" min="0" max="100" step="5" value="0" aria-label="Timing noise in milliseconds"><b class="mono" id="sigmaVal">0&nbsp;ms</b></div>
         </div>
         <p class="note" id="thrInfo"></p>
         <p class="note" id="jitterInfo">The noise slider shifts every key press and release by a random amount before
@@ -265,15 +280,12 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
     </aside>
   </div>
 
-  <div class="lower">
+  <div class="lower presenter-only">
     <section class="panel stack" aria-labelledby="cmuTitle">
       <h2 id="cmuTitle">Strangers from the CMU dataset</h2>
       <p class="small muted">Real attempts at <code>.tie5Roanl</code> by the 51 subjects of the CMU Keystroke Dynamics
         Benchmark, from their sessions 5 to 8. None of them is enrolled here, so each should come out as Unknown.</p>
-      <div class="row">
-        <button id="cmuOne" class="primary">Run one CMU typist</button>
-        <button id="cmuAll">Run all 51</button>
-      </div>
+      <div class="row"><button id="cmuAll">Run all 51</button></div>
       <p class="small" id="cmuInfo" role="status"></p>
     </section>
 
@@ -293,11 +305,12 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
     </section>
   </div>
 
-  <footer>DS5020 Final Project, Keystroke Anomaly Detection (Nikhil Chaganti, Trung Pham). Same method as
+  <footer class="presenter-only">DS5020 Final Project, Keystroke Anomaly Detection (Nikhil Chaganti, Trung Pham). Same method as
     <code>src/methods.py</code>: maximum-likelihood &mu;&#770; and &Sigma;&#770; (divisor n), Cholesky &Sigma;&#770; = LL<sup>T</sup>,
     d&sup2; = &#8214;L<sup>&minus;1</sup>(x &minus; &mu;&#770;)&#8214;&sup2;, on the 21 features H and UD of the CMU data.
     Everything runs in this page; no typing leaves the computer.</footer>
 </div>
+<button id="viewToggle" class="view-toggle" type="button">Setup</button>
 
 <script src="cmu_strangers.js"></script>
 <script src="builtin_profile.js"></script>
@@ -682,8 +695,9 @@ function finishTyping() {
 // CMU strangers
 // ======================================================================
 function cmuReady() {
-  if (!window.CMU_STRANGERS) { $("cmuInfo").textContent = "cmu_strangers.js was not found next to this page."; return false; }
-  if (!models.some(m => m.ok)) { $("cmuInfo").textContent = "Enroll someone first, so there is a profile to compare with."; return false; }
+  const fail = text => { $("cmuInfo").textContent = text; msg(text, "bad"); return false; };
+  if (!window.CMU_STRANGERS) return fail("cmu_strangers.js was not found next to this page.");
+  if (!models.some(m => m.ok)) return fail("Enroll someone first, so there is a profile to compare with.");
   return true;
 }
 function cmuBySubject() {
@@ -700,6 +714,7 @@ $("cmuOne").onclick = () => {
   for (const a of pickN(by[s], roundSize())) scoreAttempt(a.x, `CMU ${s}`);
   const last = history[0];
   $("cmuInfo").textContent = `CMU subject ${s}: ${last && last.winner ? "wrongly identified as " + last.winner : "rejected as unknown"}.`;
+  msg(`These were ${roundSize() === 1 ? "a real typing" : roundSize() + " real typings"} of the password by CMU subject ${s}, a stranger to this page.`);
 };
 $("cmuAll").onclick = () => {
   if (!cmuReady()) return;
@@ -724,7 +739,7 @@ $("cmuAll").onclick = () => {
 // ======================================================================
 function updateModeText() {
   if (mode === "enroll") msg(`Enrolling ${people[active].name}: type the password about ${RECOMMENDED} times. Each typing is saved.`);
-  else msg("Identify: anyone can type. The page decides after " + (roundSize() === 1 ? "each typing." : roundSize() + " typings."));
+  else msg("Anyone can try. The page decides after " + (roundSize() === 1 ? "each typing." : roundSize() + " typings."));
   $("needNote").textContent = mode === "enroll" ? `adding typings to ${people[active].name}` : "";
 }
 function setMode(m) {
@@ -799,10 +814,26 @@ $("sigma").oninput = () => {
     : "The noise slider shifts every key press and release by a random amount before scoring: the timing-jitter defense from the report.";
 };
 
+// audience view (default) hides the presenter controls; Setup shows them
+const VIEW_KEY = "keystroke-lab-view";
+function setView(v) {
+  const audience = v !== "setup";
+  document.body.classList.toggle("audience", audience);
+  $("viewToggle").textContent = audience ? "Setup" : "Close setup";
+  $("viewToggle").setAttribute("aria-expanded", String(!audience));
+  try { localStorage.setItem(VIEW_KEY, audience ? "audience" : "setup"); } catch (e) {}
+  if (audience && mode !== "test") setMode("test");
+}
+$("viewToggle").onclick = () => setView(document.body.classList.contains("audience") ? "setup" : "audience");
+
 // start in a realistic state: the CMU example attempt drawn, profiles loaded
+let savedView = "audience";
+try { savedView = localStorage.getItem(VIEW_KEY) || "audience"; } catch (e) {}
+document.body.classList.toggle("audience", savedView !== "setup");
 loadPeople(); refit(); renderSlots(); renderHistory();
 if (window.CMU_STRANGERS) renderTrace(window.CMU_STRANGERS.attempts[0].x, null, "example: a CMU subject's typing, in ms");
 setMode("test");
+setView(savedView);
 </script>
 </body>
 </html>
