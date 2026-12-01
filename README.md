@@ -99,6 +99,6 @@ each, α = 0.20, best of 3), the enrolled people were named correctly in 40/40 a
   available for use and ask that publications cite the paper below. The CSV's MD5 checksum,
   `470235f96568f28f9ea0da62234ec857`, matches the one published on the dataset page.
 
-**Reference.** K. S. Killourhy and R. A. Maxion, "Comparing Anomaly Detectors for Keystroke
-Dynamics," in *Proceedings of the 39th Annual International Conference on Dependable Systems
+**Reference.** K. S. Killourhy and R. A. Maxion, "Comparing Anomaly-Detection Algorithms for
+Keystroke Dynamics," in *Proceedings of the 39th Annual International Conference on Dependable Systems
 and Networks (DSN-2009)*, pp. 125-134, 2009.
