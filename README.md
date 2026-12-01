@@ -24,17 +24,104 @@ published results.
 | RQ2 | No. At α = 0.01 the false-alarm rate is 0.0102 on simulated normal data, but 0.173 on real typing (0.145 with log hold times), averaged over the 51 subjects. Many features have heavy tails (11 of 21 for subject s002) and typing changes between sessions. |
 | RQ3 | Against a fixed model, noise with σ = 20 ms per key event hides the typist (9% of attempts still accepted). An attacker who refits on noisy typing still has an equal-error rate of only 0.31 at σ = 300 ms. |
 
+### Real typing at α = 0.01 and α = 0.05
+
+Protocol (Iteration 3): fit on repetitions 1-200 (sessions 1-4), test on repetitions 201-400
+(sessions 5-8); impostors are repetitions 1-50 of each of the other 50 subjects (2,500 attempts).
+The RQ1 comparison and the RQ3 jitter study use the protocol of Killourhy and Maxion instead:
+same split, but impostors are only the first 5 repetitions of each other subject (250
+attempts), so that the equal-error rates are comparable with the published ones. 21 features
+(11 H and 10 UD). "log H" means the 11 hold times are replaced by their logs; UD cannot be
+logged because 10.8% of its values are negative.
+
+| Features | α | Mean (median) false-alarm rate, 51 subjects | Mean (median) detection rate, 51 subjects |
+|---|---|---|---|
+| raw | 0.01 | 0.173 (0.150) | 0.862 (0.881) |
+| raw | 0.05 | 0.236 (0.215) | 0.912 (0.936) |
+| log H | 0.01 | 0.145 (0.130) | 0.868 (0.912) |
+| log H | 0.05 | 0.195 (0.180) | 0.914 (0.954) |
+
+For the single subject s002 the false-alarm rate at α = 0.01 is 0.340 (raw) and 0.350 (log H),
+with detection 0.875 and 0.900. The detector catches most impostors, but it rejects the real
+typist far more often than α promises. A small ridge on Σ̂ does not help (the condition number
+is only 134 with log H), so the cause is the data, not the arithmetic.
+
+### Do the assumptions hold?
+
+Each check is first run on simulated data, where the assumption holds by construction, and then
+on the real data (subject s002, log H).
+
+| Assumption | Simulated data | Real data |
+|---|---|---|
+| A1 independent rows | passes | **fails:** the user is still learning in session 1; lag-1 autocorrelation of the features has median 0.24 |
+| A2 multivariate normal | passes (KS p = 0.47) | **fails:** 11 of 21 features non-normal (12 with raw features), mostly the UD features; KS p < 1e-24 |
+| A3 Σ̂ positive definite | passes (condition number 2.6) | holds after dropping the 10 redundant DD columns (31 features: rank 21, Cholesky stops); condition number 1602 raw, 134 log H |
+| A4 n ≫ p | n/p = 1000 | n/p = 9.5; false-alarm rate 0.90, 0.53, 0.35 when fitting on the first 50, 100, 200 attempts |
+| A5 stable over time | passes | **fails:** false-alarm rate in sessions 5-8 is 0.18, 0.08, 0.14, 1.00 |
+| A6 impostors differ | passes | mostly holds: median detection per impostor 1.00, minimum 0.42 |
+
+On simulated data the code recovers the truth: errors in μ̂ and Σ̂ are within 3 standard errors
+and fall like 1/√n (log-log slopes −0.505 and −0.497, theory −0.5). With heavy-tailed data
+(t, 3 degrees of freedom) the false-alarm rate is 0.053 instead of 0.01.
+
+### How RQ1 and RQ3 were run
+
+**RQ1 (`compare_paper.py`).** For each of the 51 subjects in turn: train on repetitions 1-200,
+score the genuine repetitions 201-400 and the 250 impostor attempts, and compute the
+equal-error rate (EER). Our Mahalanobis detector uses the 21 features H and UD (raw and with
+log H); the Euclidean, Manhattan and scaled Manhattan baselines use all 31 features, as in the
+paper. Two linear-algebra checks are printed too: Mahalanobis on H + DD gives the same d² as on
+H + UD (the map between them is linear and invertible), and all 31 features with a
+pseudo-inverse give the same d² as the 21 features.
+
+**RQ3 (`run_jitter.py`).** The defense delays every key press and release by independent noise
+with standard deviation σ. With key-event times t and features x = A t (A is the 21 × 22 matrix
+in `my_event_matrix`), the noisy features are x + A e with covariance Σ + σ² A Aᵀ. Two
+attackers are compared on raw features, for σ from 0 to 300 ms with 20 noise draws each:
+(1) keeps the model fitted on clean typing, where the mean d² of the real typist grows by
+exactly σ² tr(Σ⁻¹ A Aᵀ) and we count how often the typist is still accepted, and
+(2) refits on noisy typing, where we measure the EER.
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `src/config.py` | Every parameter (seeds, sample sizes, α, protocol, noise levels) in one place |
 | `src/methods.py` | The method, from scratch: one function per algorithm step, NumPy only |
-| `src/simulate.py` | Simulated data with a known truth (same model and seed in every script) |
+| `src/simulate.py` | Simulated data with a known truth (same model and seed in every script), plus the stress tests (heavy tails, duplicate column) |
+| `src/verify.py` | Comparison helper: prints the largest difference to the library result and records every check for the CSV tables |
+| `src/run_all.py` | Runs every script below in order |
 | `src/*.py` (others) | Data loading and the scripts that produce every result (see below) |
 | `data/` | The dataset, downloaded by the code (not stored in Git) |
 | `figures/` | Every figure, produced by the scripts |
-| `docs/` | Report PDFs and sources, logs and tables written by the scripts, project plan |
+| `docs/` | Iteration 2 and 3 reports (PDF and LaTeX source), logs and tables written by the scripts (including `verification_simulation.csv` and `verification_real.csv`), project plan (task table, timeline, contributions) |
+
+### The algorithm in `src/methods.py`
+
+Each function has the equation it computes in a comment above it. The names start with `my_`
+and match the numbered steps in the reports.
+
+| Step | Equation | Function |
+|---|---|---|
+| 1 | μ̂ = (1/n) Xᵀ1 | `my_mean` |
+| 2 | X_c = X − 1μ̂ᵀ | `my_center` |
+| 3 | Σ̂ = (1/n) X_cᵀ X_c (divisor n, the MLE) | `my_covariance` |
+| 4 | Σ̂ = L Lᵀ (stops if Σ̂ is not positive definite) | `my_cholesky` |
+| 5 | solve L z = x − μ̂ by forward substitution | `my_forward_sub` |
+| 6 | d² = zᵀ z | `my_mahalanobis2` |
+| 7 | τ = F⁻¹(1 − α) by bisection on the χ² CDF | `my_threshold`, `my_chi2_quantile` |
+| 8-9 | flag if d² > τ; false-alarm and detection rates | `my_flag`, `my_rate` |
+| extra | Σ̂⁻¹ by Gauss-Jordan and by L⁻ᵀL⁻¹; condition number (power and inverse iteration) | `my_inverse`, `my_cholesky_inverse`, `my_condition_number` |
+| RQ1 | baseline detectors and the equal-error rate | `my_euclidean`, `my_manhattan`, `my_scaled_manhattan`, `my_error_rates`, `my_eer` |
+| RQ3 | event matrix A, timing noise, tr(Σ⁻¹ A Aᵀ), separation δᵀ(Σ + σ² A Aᵀ)⁻¹δ | `my_event_matrix`, `my_jitter`, `my_jitter_trace`, `my_separation` |
+| checks | log of the hold times, skewness and kurtosis, autocorrelation, normal quantile | `my_log_columns`, `my_skew_kurt`, `my_autocorr`, `my_normal_quantile` |
+
+`methods.py` imports NumPy only: it contains no `numpy.linalg`, SciPy or scikit-learn calls.
+The small-example functions (`my_mean`, `my_center`, `my_covariance`, `my_mle`, `my_inverse`)
+also work on `fractions.Fraction`, which is how the worked example gets exact answers.
+The Cholesky factor replaces the eigendecomposition used in the first simulation
+(`simulation.py`): it is short to write from scratch, it fails exactly when Σ̂ is not positive
+definite, and it gives the same d².
 
 ## Setup and reproducing the results
 
@@ -47,24 +134,42 @@ pip install -r requirements.txt
 python src/run_all.py
 ```
 
-`run_all.py` downloads the dataset if it is missing and then regenerates every number,
-table and figure (about 30 seconds). All parameters are in `src/config.py`; the random seed
+`run_all.py` downloads the dataset if it is missing and then runs the scripts below in the same
+order (7 steps), regenerating every number, table and figure (about 30 seconds). All parameters are in `src/config.py`; the random seed
 is fixed, so the results are the same on every run.
 
 | Script | What it produces |
 |---|---|
-| `download_data.py` | `data/DSL-StrongPasswordData.csv` (4.7 MB) |
-| `load_data.py` | Data description: `docs/data_summary.txt`, 3 figures |
-| `simulation.py` | First simulation check (eigendecomposition version): `docs/simulation_log.txt` |
-| `small_example.py` | The small worked example in exact fractions: `docs/small_example_log.txt` |
-| `check_simulation.py` | Simulation test: truth and library comparisons, error against n, stress tests: `docs/check_simulation_log.txt`, `figures/it3_sim_*.png` |
-| `run_real.py` | Real data: false-alarm and detection rates, library comparisons, normality and condition numbers: `docs/run_real_log.txt`, `figures/it3_real_*.png` |
-| `compare_paper.py` | RQ1: our detector against baselines and the published EERs: `docs/compare_paper_log.txt`, `docs/eer_by_subject.csv`, `figures/final_*.png` |
-| `run_jitter.py` | RQ3: the timing-jitter defense: `docs/jitter_log.txt`, `docs/jitter_results.csv`, `figures/final_jitter.png` |
+| `download_data.py` | `data/DSL-StrongPasswordData.csv` (4.7 MB); also called automatically when the CSV is missing |
+| `load_data.py` | Data description: `docs/data_summary.txt`, `figures/hist_hold_raw_vs_log.png`, `figures/corr_heatmap_user.png`, `figures/eigenvalues_user.png` |
+| `simulation.py` | First simulation check (Iteration 2, eigendecomposition version; also uses `numpy.linalg`, which is allowed there): `docs/simulation_log.txt`, `docs/simulation_table.csv` and `.tex`, `figures/sim_*.png` |
+| `small_example.py` | The small worked example (4 points in R², exact fractions: μ̂ = (2, 2), det Σ̂ = 1, d² = 4, plus a Cholesky check): `docs/small_example_log.txt` |
+| `check_simulation.py` | Simulation test: truth and library comparisons, error against n, stress tests: `docs/check_simulation_log.txt`, `docs/verification_simulation.csv`, `figures/it3_sim_*.png` |
+| `run_real.py` | Real data: false-alarm and detection rates, library comparisons, assumption checks, normality and condition numbers: `docs/run_real_log.txt`, `docs/verification_real.csv`, `figures/it3_real_*.png` |
+| `compare_paper.py` | RQ1: our detector against baselines and the published EERs: `docs/compare_paper_log.txt`, `docs/eer_by_subject.csv`, `figures/final_eer_detectors.png`, `figures/final_roc_s002.png` |
+| `run_jitter.py` | RQ3: the timing-jitter defense: `docs/jitter_log.txt`, `docs/jitter_results.csv`, `figures/final_jitter.png` (three panels: prediction check, fixed model, refitting attacker) |
 
-Each script can also be run on its own, for example `python src/compare_paper.py`.
+Each script can also be run on its own from the repository root, for example
+`python src/run_real.py`. The three scripts that need no data (`small_example.py`,
+`check_simulation.py`, `simulation.py`) work offline; `simulation.py` skips its last section
+(a check on the real data) if the download fails.
 Following the course rules, the method uses NumPy only; `numpy.linalg` and `scipy.stats`
 are used only to check our results.
+
+### How we know the code is right
+
+Three checks, as in the course handout: a tiny example computed exactly, a simulation where the
+truth is known, and the real data compared with library results.
+
+- **Small example:** d² = 4 exactly in fractions; the Cholesky route agrees to 4e-15, and
+  Σ̂ Σ̂⁻¹ = I exactly.
+- **Simulation (p = 5, n = 5000, seed 0):** false-alarm rate 0.0102 for a target of 0.01 (3
+  standard errors: ±0.0042); detection 0.603 on 20,000 attacks against 0.604 from theory.
+- **Libraries:** all 24 comparisons (10 on simulated data, 14 on real data) pass at a
+  tolerance of 1e-8. Our Σ̂, L, Σ̂⁻¹, d², condition number and χ² threshold agree with
+  `np.cov`, `np.linalg.cholesky`, `np.linalg.inv`, `np.linalg.cond` and `scipy.stats.chi2`
+  to rounding level (relative errors about 1e-16). The full list is in the two
+  `verification_*.csv` files.
 
 ## Data
 
@@ -74,8 +179,10 @@ are used only to check our results.
   different days: 20,400 rows and 34 columns (`subject`, `sessionIndex`, `rep` and 31 timing
   features in seconds: 11 hold times `H.*`, 10 keydown-keydown times `DD.*`, 10 keyup-keydown
   times `UD.*`).
-- No missing values. `DD = H + UD` holds exactly, so the 31 features have rank 21; we use the
-  21 features H and UD.
+- No missing values, no duplicate rows, no rows removed. `DD = H + UD` holds exactly, so the
+  31 features have rank 21; we use the 21 features H and UD.
+- Hold times are right-skewed (median skewness 0.90, −0.50 after log). 22,118 UD values
+  (10.8%) are negative, so only the hold times are logged.
 - **License and terms:** the authors state that the data and evaluation procedure are freely
   available for use and ask that publications cite the paper below. The CSV's MD5 checksum,
   `470235f96568f28f9ea0da62234ec857`, matches the one published on the dataset page.
