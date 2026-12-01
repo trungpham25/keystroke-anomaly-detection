@@ -68,15 +68,20 @@ are used only to check our results.
 
 ## Live demo
 
-`demo/typing_demo.html` is a single file that runs in any browser, offline (double-click it).
-One person enrolls by typing the phrase (default `.tie5Roanl`, about 25 to 35 times; a shorter
-phrase needs fewer), then anyone can test: the page fits N(μ̂, Σ̂) to the enrollment typings and
-shows d², the threshold and "you" or "not you". A slider adds timing noise to show the
-jitter defense. The math is the same as in `src/methods.py`, written in JavaScript (checked
-against the Python code to 10⁻¹³). Profiles are saved in the browser and can be exported to a file;
-a profile placed in `demo/builtin_profile.js` loads automatically. Two buttons score real attempts
-by the 51 CMU subjects (`demo/cmu_strangers.js`, made by `python demo/build_demo_data.py`) against
-the enrolled profile, so "someone else" can be shown without a second person.
+`demo/typing_demo.html` runs in any browser, offline (double-click it). Each enrolled person types
+`.tie5Roanl` about 100 times; the page fits one N(μ̂, Σ̂) per person. Anyone can then type the
+password: every typing is scored against every person (d² against that person's calibrated
+threshold), and a round of 3 typings is decided by majority, so the page answers with a name or
+"Unknown". Each attempt is drawn key by key in milliseconds against the closest person's average
+rhythm. A slider adds timing noise to show the jitter defense, and two buttons run real attempts by
+the 51 CMU subjects (`demo/cmu_strangers.js`, made by `python demo/build_demo_data.py`), who should
+all come out as Unknown.
+
+The math is the same as in `src/methods.py`, written in JavaScript (checked against the Python code
+to 10⁻¹³). Profiles are kept in the browser and can be exported; profiles listed in
+`demo/builtin_profile.js` load automatically. On CMU data, with two people enrolled (100 typings
+each, α = 0.20, best of 3), the enrolled people were named correctly in 40/40 and 33/40 rounds and
+91% of rounds by other, practiced CMU typists were rejected.
 
 ## Data
 

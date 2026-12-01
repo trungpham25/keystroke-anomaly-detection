@@ -1,4 +1,4 @@
-// Built-in enrollment profile for the live demo.
-// Replace null with an exported profile ({"phrase": ..., "enroll": [...]}) so the demo
-// starts already trained. The demo uses it when this browser has no saved profile.
-window.BUILTIN_PROFILE = null;
+// Built-in enrollment profiles for the live demo.
+// Each entry is a profile exported from the demo: {"name": ..., "phrase": ..., "enroll": [...]}.
+// They load automatically when this browser has no saved profiles, so the demo starts trained.
+window.BUILTIN_PROFILES = [];

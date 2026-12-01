@@ -2,163 +2,302 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Typing Fingerprint Demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keystroke Fingerprint Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1c2330; --muted: #5d6676; --line: #dde1e7;
-    --accent: #2f5bd3; --good: #1b8a4b; --bad: #c0392b; --warn: #b26a00; --chip: #eef1f6;
+/* Layout: an instrument panel. Left: the typing console with the live timing trace and the verdict.
+   Right: the people the system knows and its settings. Below: CMU strangers and the session log. */
+:root {
+  --ground: #e9edf1;        /* cool chart-paper grey, biased toward the cobalt */
+  --panel: #f7f9fb;
+  --ink: #18212b;
+  --ink-soft: #4f5d6b;
+  --rule: #c9d1d9;
+  --grid: #dde3e9;
+  --cobalt: #2b55b8;        /* the one accent: traces, focus, primary action */
+  --cobalt-soft: #d7e1f6;
+  --ghost: #9aa9b8;         /* the enrolled rhythm drawn behind the live trace */
+  --match: #1f7a4d;         /* semantic: identified */
+  --match-soft: #d5ecdf;
+  --reject: #b4372b;        /* semantic: unknown */
+  --reject-soft: #f4dcd8;
+  --display: "Barlow Condensed", "Bahnschrift", "DIN Alternate", "Arial Narrow", sans-serif;
+  --text: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #10161c; --panel: #172029; --ink: #e3e9ef; --ink-soft: #9aa8b6; --rule: #2a3643;
+    --grid: #202b36; --cobalt: #7d9ef0; --cobalt-soft: #22314f; --ghost: #5a6b7c;
+    --match: #57c08a; --match-soft: #183427; --reject: #f0796b; --reject-soft: #3a1f1c; color-scheme: dark;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12151b; --card: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --line: #2c3340;
-      --accent: #7c9cff; --good: #43c47a; --bad: #ff6b5b; --warn: #f0a940; --chip: #252c38;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-         background: var(--bg); color: var(--text); }
-  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  h2 { font-size: 1.05rem; margin: 0 0 10px; }
-  p.sub { margin: 0 0 18px; color: var(--muted); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
-  label { color: var(--muted); }
-  input[type=text], select { font: inherit; padding: 6px 8px; border: 1px solid var(--line);
-         border-radius: 6px; background: var(--bg); color: var(--text); }
-  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
-           background: var(--chip); color: var(--text); cursor: pointer; }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button.on { outline: 2px solid var(--accent); }
-  #typebox { width: 100%; font: 1.25rem ui-monospace, Consolas, monospace; padding: 12px;
-             border: 2px solid var(--accent); border-radius: 8px; background: var(--bg); color: var(--text); }
-  .msg { min-height: 1.5em; color: var(--muted); }
-  .msg.bad { color: var(--bad); } .msg.good { color: var(--good); } .msg.warn { color: var(--warn); }
-  .result { text-align: center; padding: 14px; border-radius: 10px; border: 2px solid var(--line); }
-  .result .big { font-size: 1.6rem; font-weight: 700; }
-  .result.you { border-color: var(--good); } .result.you .big { color: var(--good); }
-  .result.notyou { border-color: var(--bad); } .result.notyou .big { color: var(--bad); }
-  .bar { position: relative; height: 16px; background: var(--chip); border-radius: 8px; margin: 10px 0 2px; overflow: hidden; }
-  .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
-  .bar .tick { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--text); }
-  .small { font-size: 0.85rem; color: var(--muted); }
-  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-  th, td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }
-  th:first-child, td:first-child { text-align: left; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .stat { background: var(--chip); border-radius: 8px; padding: 8px; text-align: center; }
-  .stat b { display: block; font-size: 1.2rem; }
-  code { background: var(--chip); padding: 1px 5px; border-radius: 4px; }
-  input[type=range] { width: 220px; }
+}
+:root[data-theme="dark"] {
+  --ground: #10161c; --panel: #172029; --ink: #e3e9ef; --ink-soft: #9aa8b6; --rule: #2a3643;
+  --grid: #202b36; --cobalt: #7d9ef0; --cobalt-soft: #22314f; --ghost: #5a6b7c;
+  --match: #57c08a; --match-soft: #183427; --reject: #f0796b; --reject-soft: #3a1f1c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 var(--text); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 24px 56px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: 0.01em; }
+h1 { font-size: 2.1rem; line-height: 1.05; }
+h2 { font-size: 1.15rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.mono, code, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+code { font-size: 0.92em; }
+p { margin: 0; }
+.muted { color: var(--ink-soft); }
+.small { font-size: 0.85rem; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: end; justify-content: space-between;
+       padding-bottom: 14px; border-bottom: 2px solid var(--ink); margin-bottom: 20px; }
+.top p { max-width: 62ch; }
+.phrase-tag { font-family: var(--mono); font-size: 1.05rem; background: var(--panel); border: 1px solid var(--rule);
+              padding: 3px 10px; border-radius: 3px; }
+
+/* main grid */
+.grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 18px; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+
+/* controls */
+button, select, input[type=text] { font: 500 0.9rem var(--text); color: var(--ink); }
+button { background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: var(--ink-soft); }
+button.primary { background: var(--cobalt); border-color: var(--cobalt); color: var(--panel); }
+button.primary:hover { filter: brightness(1.08); }
+button.danger { color: var(--reject); }
+button:disabled { opacity: 0.45; cursor: default; }
+select, input[type=text] { background: var(--ground); border: 1px solid var(--rule); border-radius: 3px; padding: 6px 8px; }
+:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+label.inline { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-soft); font-size: 0.9rem; }
+
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 7px 14px; background: transparent; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+
+/* typing console */
+.console-label { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+#typebox { width: 100%; font: 500 1.6rem var(--mono); letter-spacing: 0.06em; padding: 14px 16px;
+           background: var(--ground); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; }
+#typebox:focus { border-color: var(--cobalt); outline: none; box-shadow: 0 0 0 3px var(--cobalt-soft); }
+#msg { min-height: 1.4em; font-size: 0.9rem; color: var(--ink-soft); }
+#msg.bad { color: var(--reject); } #msg.good { color: var(--match); }
+
+/* timing trace */
+.trace-box { border: 1px solid var(--rule); border-radius: 3px; background: var(--ground); overflow-x: auto; }
+#trace { display: block; width: 100%; min-width: 380px; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8rem; color: var(--ink-soft); }
+.swatch { display: inline-block; width: 18px; height: 8px; vertical-align: middle; margin-right: 6px; border-radius: 1px; }
+
+/* verdict */
+.verdict { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center;
+           padding: 16px 18px; border-radius: 4px; border: 2px solid var(--rule); background: var(--ground); }
+.verdict .who { font: 700 2.6rem/1 var(--display); letter-spacing: 0.02em; }
+.verdict .why { font-size: 0.9rem; color: var(--ink-soft); }
+.verdict.match { border-color: var(--match); background: var(--match-soft); }
+.verdict.match .who { color: var(--match); }
+.verdict.unknown { border-color: var(--reject); background: var(--reject-soft); }
+.verdict.unknown .who { color: var(--reject); }
+.slots { display: flex; gap: 8px; }
+.slot { width: 74px; padding: 6px 4px; text-align: center; border: 1px dashed var(--rule); border-radius: 3px;
+        font: 600 0.78rem var(--mono); color: var(--ink-soft); background: var(--panel); }
+.slot.match { border: 1px solid var(--match); color: var(--match); }
+.slot.unknown { border: 1px solid var(--reject); color: var(--reject); }
+.slot b { display: block; font: 600 0.95rem var(--display); letter-spacing: 0.03em; }
+@media (max-width: 520px) { .verdict { grid-template-columns: minmax(0, 1fr); } .verdict .who { font-size: 2.1rem; } }
+
+/* distance gauge */
+.gauge { display: grid; gap: 6px; }
+.gauge-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 5.5rem; gap: 10px; align-items: center; font-size: 0.85rem; }
+.gauge-track { position: relative; height: 12px; background: var(--grid); border-radius: 2px; }
+.gauge-fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--ghost); }
+.gauge-fill.hit { background: var(--match); }
+.gauge-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+
+/* people */
+.people { display: grid; gap: 10px; }
+.person { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 12px;
+          border: 1px solid var(--rule); border-radius: 3px; background: var(--ground); cursor: pointer; text-align: left; }
+.person[aria-pressed="true"] { border-color: var(--cobalt); box-shadow: inset 3px 0 0 var(--cobalt); }
+.person .name { font: 600 1.15rem var(--display); letter-spacing: 0.02em; }
+.person .count { font-family: var(--mono); font-size: 0.85rem; }
+.meter { grid-column: 1 / -1; height: 5px; background: var(--grid); border-radius: 2px; overflow: hidden; }
+.meter > i { display: block; height: 100%; background: var(--cobalt); }
+.state { font: 500 0.75rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); }
+.state.ready { color: var(--match); }
+
+.settings { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 0.9rem; }
+.settings > span { color: var(--ink-soft); }
+input[type=range] { width: 100%; accent-color: var(--cobalt); }
+.note { font-size: 0.82rem; color: var(--ink-soft); line-height: 1.45; }
+
+/* lower band */
+.lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; margin-top: 20px; align-items: start; }
+@media (max-width: 860px) { .lower { grid-template-columns: minmax(0, 1fr); } }
+.tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tally div { padding: 8px 10px; border-left: 3px solid var(--rule); }
+.tally b { display: block; font: 600 1.5rem var(--display); }
+.tally span { font-size: 0.8rem; color: var(--ink-soft); }
+.table-wrap { overflow-x: auto; max-height: 340px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th { position: sticky; top: 0; background: var(--panel); text-align: left; font: 600 0.75rem var(--text);
+     text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+td { padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+td.num, th.num { text-align: right; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font: 600 0.78rem var(--text); }
+.pill.match { background: var(--match-soft); color: var(--match); }
+.pill.unknown { background: var(--reject-soft); color: var(--reject); }
+footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width: 80ch; }
+@media (prefers-reduced-motion: no-preference) {
+  .verdict { transition: background-color 0.25s, border-color 0.25s; }
+  .gauge-fill, .meter > i { transition: width 0.3s ease; }
+}
 </style>
 </head>
 <body>
-<main>
-  <h1>Your typing is a fingerprint</h1>
-  <p class="sub">Enroll by typing the phrase several times, then test: the page fits a multivariate normal
-    model N(&mu;, &Sigma;) to your timings and flags an attempt as <b>not you</b> when its squared
-    Mahalanobis distance d&sup2; is above a threshold. Everything runs in this page; nothing is sent anywhere.</p>
+<div class="wrap">
 
-  <div class="card" style="margin-bottom:16px">
-    <div class="row">
-      <label for="phrase">Phrase</label>
-      <input type="text" id="phrase" value=".tie5Roanl" size="16" spellcheck="false" autocomplete="off">
-      <button id="applyPhrase">Use phrase</button>
-      <span class="small">Type it, then press <code>Enter</code>. <code>Backspace</code> starts the attempt over.</span>
+  <header class="top">
+    <div class="stack" style="gap:6px">
+      <h1>Keystroke Fingerprint Lab</h1>
+      <p class="muted">Type the password below. The page measures how long you hold each key and how long you wait
+        before the next, then decides who typed it by comparing that rhythm with each enrolled person's model.</p>
     </div>
     <div class="row">
-      <span>Mode:</span>
-      <button id="modeEnroll" class="on">1. Enroll (typing as you)</button>
-      <button id="modeTest">2. Test</button>
-      <span id="whoWrap" style="display:none">
-        <label>Who is typing?</label>
-        <select id="who"><option value="me">the enrolled person</option><option value="other">someone else</option></select>
-      </span>
+      <span class="small muted">password</span>
+      <span class="phrase-tag" id="phraseTag">.tie5Roanl</span>
+      <span class="small muted">then Enter</span>
     </div>
-    <input id="typebox" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
-           placeholder="Click here and type the phrase, then press Enter">
-    <div id="msg" class="msg"></div>
-  </div>
+  </header>
 
   <div class="grid">
-    <div class="card">
-      <h2>Model</h2>
-      <div class="stats">
-        <div class="stat"><b id="statN">0</b>enroll typings (n)</div>
-        <div class="stat"><b id="statP">-</b>features (p)</div>
-        <div class="stat"><b id="statNeed">-</b>status</div>
+    <!-- left: console -->
+    <section class="panel stack" aria-labelledby="consoleTitle">
+      <div class="console-label">
+        <h2 id="consoleTitle">Typing console</h2>
+        <div class="seg" role="group" aria-label="Mode">
+          <button id="modeTest" aria-pressed="true">Identify</button>
+          <button id="modeEnroll" aria-pressed="false">Enroll a person</button>
+        </div>
       </div>
-      <div class="row" style="margin-top:10px">
-        <label><input type="checkbox" id="logH" checked> log of hold times</label>
+      <input id="typebox" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="Type the password here, then press Enter" placeholder="click here and type">
+      <div id="msg" role="status"></div>
+
+      <div class="verdict" id="verdict" aria-live="polite">
+        <div>
+          <div class="who" id="verdictWho">Waiting</div>
+          <div class="why" id="verdictWhy">Type the password to start a round.</div>
+        </div>
+        <div class="slots" id="slots"></div>
       </div>
+
+      <div class="stack" style="gap:8px">
+        <div class="console-label">
+          <h2>Last attempt, key by key</h2>
+          <span class="small muted" id="traceCaption">milliseconds from the first key press</span>
+        </div>
+        <div class="trace-box"><svg id="trace" viewBox="0 0 760 170" role="img" aria-label="Timing of the last attempt"></svg></div>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--cobalt)"></i>this attempt: key held down</span>
+          <span><i class="swatch" style="background:transparent;border:1.5px solid var(--ghost)"></i>average rhythm of the closest person</span>
+        </div>
+      </div>
+
+      <div class="stack" style="gap:8px">
+        <h2>Distance to each person</h2>
+        <div class="gauge" id="gauge"><p class="small muted">Enroll at least one person to see distances.</p></div>
+        <p class="note">Bar: squared Mahalanobis distance d&sup2; of the last attempt. Black line: that person's threshold
+          &tau;. Below the line counts as a match; the closest match wins.</p>
+      </div>
+    </section>
+
+    <!-- right: people and settings -->
+    <aside class="stack">
+      <section class="panel stack" aria-labelledby="peopleTitle">
+        <div class="console-label"><h2 id="peopleTitle">Enrolled people</h2><span class="small muted" id="needNote"></span></div>
+        <div class="people" id="people"></div>
+        <div class="row">
+          <input type="text" id="newName" placeholder="name" aria-label="New person's name" size="12">
+          <button id="addPerson">Add person</button>
+        </div>
+        <div class="row">
+          <button id="undoBtn">Remove last typing</button>
+          <button id="resetBtn" class="danger">Delete this person</button>
+        </div>
+        <div class="row">
+          <button id="exportBtn">Export profiles</button>
+          <button id="importBtn">Import profile</button>
+          <input type="file" id="importFile" accept="application/json" hidden>
+        </div>
+        <p class="note">Profiles are kept in this browser. Export them to move them to another computer, or put them in
+          <code>builtin_profile.js</code> so the page starts trained.</p>
+      </section>
+
+      <section class="panel stack" aria-labelledby="setTitle">
+        <h2 id="setTitle">Settings</h2>
+        <div class="settings">
+          <span>Decision</span>
+          <select id="rule"><option value="3" selected>best of 3 typings</option><option value="1">every typing</option></select>
+          <span>Threshold</span>
+          <select id="thrKind"><option value="loo" selected>calibrated on each person</option><option value="chi2">chi-squared (theory)</option></select>
+          <span>&alpha;</span>
+          <select id="alpha"><option>0.01</option><option>0.05</option><option>0.10</option><option selected>0.20</option></select>
+          <span>Hold times</span>
+          <label class="inline"><input type="checkbox" id="logH" checked> log scale</label>
+          <span>Noise &sigma;</span>
+          <div class="row" style="flex-wrap:nowrap"><input type="range" id="sigma" min="0" max="100" step="5" value="0" aria-label="Timing noise in milliseconds"><b class="mono" id="sigmaVal">0&nbsp;ms</b></div>
+        </div>
+        <p class="note" id="thrInfo"></p>
+        <p class="note" id="jitterInfo">The noise slider shifts every key press and release by a random amount before
+          scoring: the timing-jitter defense from the report.</p>
+      </section>
+    </aside>
+  </div>
+
+  <div class="lower">
+    <section class="panel stack" aria-labelledby="cmuTitle">
+      <h2 id="cmuTitle">Strangers from the CMU dataset</h2>
+      <p class="small muted">Real attempts at <code>.tie5Roanl</code> by the 51 subjects of the CMU Keystroke Dynamics
+        Benchmark, from their sessions 5 to 8. None of them is enrolled here, so each should come out as Unknown.</p>
       <div class="row">
-        <label for="thrKind">Threshold</label>
-        <select id="thrKind">
-          <option value="loo">calibrated on my enrollment (leave-one-out)</option>
-          <option value="chi2">chi-squared quantile (theory)</option>
-        </select>
-        <label for="alpha">&alpha;</label>
-        <select id="alpha"><option>0.01</option><option>0.05</option><option selected>0.10</option><option>0.20</option></select>
+        <button id="cmuOne" class="primary">Run one CMU typist</button>
+        <button id="cmuAll">Run all 51</button>
       </div>
-      <div class="small" id="thrInfo"></div>
-      <div class="row" style="margin-top:10px">
-        <button id="builtinBtn">Load built-in profile</button>
-        <button id="exportBtn">Export profile</button>
-        <button id="importBtn">Import profile</button>
-        <input type="file" id="importFile" accept="application/json" style="display:none">
-        <button id="undoBtn">Remove last typing</button>
-        <button id="resetBtn">Reset</button>
-      </div>
-      <div class="small">Profiles are saved in this browser for each phrase. Export one to carry it to another computer.</div>
-    </div>
+      <p class="small" id="cmuInfo" role="status"></p>
+    </section>
 
-    <div class="card">
-      <h2>Last test</h2>
-      <div id="result" class="result"><div class="big">-</div><div class="small">Enroll first, then switch to Test.</div></div>
-      <div class="bar"><div class="fill" id="barFill" style="width:0"></div><div class="tick" id="barTick" style="left:50%"></div></div>
-      <div class="small">bar: d&sup2; of the last test; black line: threshold &tau;</div>
-      <h2 style="margin-top:14px">Timing-jitter defense</h2>
-      <div class="row">
-        <label for="sigma">noise per key event &sigma;</label>
-        <input type="range" id="sigma" min="0" max="100" step="5" value="0">
-        <b id="sigmaVal">0 ms</b>
+    <section class="panel stack" aria-labelledby="logTitle">
+      <div class="console-label"><h2 id="logTitle">Session log</h2><button id="clearHist">Clear log</button></div>
+      <div class="tally">
+        <div><b class="num" id="tRounds">0</b><span>rounds</span></div>
+        <div><b class="num" id="tKnown">0</b><span>identified as an enrolled person</span></div>
+        <div><b class="num" id="tUnknown">0</b><span>rejected as unknown</span></div>
       </div>
-      <div class="small" id="jitterInfo">Each key press and release of the test attempt is shifted by N(0, &sigma;&sup2;) before scoring.</div>
-    </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>typist</th><th>result</th><th class="num">closest d&sup2;</th><th class="num">&tau;</th><th class="num">&sigma; ms</th></tr></thead>
+          <tbody id="hist"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
-  <div class="card" style="margin-top:16px">
-    <h2>Strangers from the CMU dataset</h2>
-    <div class="small">Real attempts at <code>.tie5Roanl</code> by the 51 subjects of the CMU Keystroke Dynamics
-      Benchmark (sessions 5 to 8), scored against the enrolled profile. The jitter slider applies to them too.</div>
-    <div class="row" style="margin-top:8px">
-      <button id="cmuOne" class="primary">Score a random CMU typist</button>
-      <button id="cmuAll">Score all 51 CMU typists (one attempt each)</button>
-    </div>
-    <div id="cmuInfo" class="msg"></div>
-  </div>
-
-  <div class="card" style="margin-top:16px">
-    <h2>Test history</h2>
-    <div class="stats" style="margin-bottom:10px">
-      <div class="stat"><b id="faRate">-</b>enrolled person rejected</div>
-      <div class="stat"><b id="detRate">-</b>others caught</div>
-      <div class="stat"><b id="nTests">0</b>tests</div>
-    </div>
-    <table>
-      <thead><tr><th>#</th><th>typist</th><th>&sigma; (ms)</th><th>d&sup2;</th><th>&tau;</th><th>decision</th></tr></thead>
-      <tbody id="hist"></tbody>
-    </table>
-    <div class="row" style="margin-top:8px"><button id="clearHist">Clear history</button></div>
-  </div>
-
-  <p class="small" style="margin-top:16px">DS5020 Final Project, Keystroke Anomaly Detection (Nikhil Chaganti, Trung Pham).
-    Same method as <code>src/methods.py</code>: maximum-likelihood &mu;&#770; and &Sigma;&#770; (divisor n), Cholesky
-    &Sigma;&#770; = LL<sup>T</sup>, d&sup2; = ||L<sup>-1</sup>(x - &mu;&#770;)||&sup2;, features H and UD as in the CMU data.</p>
-</main>
+  <footer>DS5020 Final Project, Keystroke Anomaly Detection (Nikhil Chaganti, Trung Pham). Same method as
+    <code>src/methods.py</code>: maximum-likelihood &mu;&#770; and &Sigma;&#770; (divisor n), Cholesky &Sigma;&#770; = LL<sup>T</sup>,
+    d&sup2; = &#8214;L<sup>&minus;1</sup>(x &minus; &mu;&#770;)&#8214;&sup2;, on the 21 features H and UD of the CMU data.
+    Everything runs in this page; no typing leaves the computer.</footer>
+</div>
 
 <script src="cmu_strangers.js"></script>
 <script src="builtin_profile.js"></script>
@@ -210,7 +349,7 @@ function mahalanobis2(x, m, L) {                            // d^2 = ||L^{-1}(x 
   const z = forwardSub(L, x.map((v, j) => v - m[j]));
   return z.reduce((a, v) => a + v * v, 0);
 }
-function logGammaHalf(s) {                                  // log Gamma(s), s a multiple of 1/2
+function logGammaHalf(s) {
   const k = Math.round(2 * s);
   let out = (k % 2 === 0) ? 0 : 0.5 * Math.log(Math.PI), t = (k % 2 === 0) ? 1 : 0.5;
   while (t < s - 1e-12) { out += Math.log(t); t += 1; }
@@ -228,7 +367,7 @@ function chi2cdf(x, p) {                                    // F_p(x) = P(p/2, x
   }
   return Math.min(total, 1);
 }
-function chi2quantile(q, p) {                               // bisection on the CDF
+function chi2quantile(q, p) {
   let lo = 0, hi = p + 10 * Math.sqrt(2 * p) + 10;
   while (chi2cdf(hi, p) < q) hi *= 2;
   for (let i = 0; i < 200 && hi - lo > 1e-12 * Math.max(hi, 1); i++) {
@@ -243,19 +382,11 @@ function quantile(v, q) {
 }
 function eventMatrix(K) {                                   // x = A t, t = (p_1..p_K, r_1..r_K)
   const A = Array.from({ length: 2 * K - 1 }, () => new Array(2 * K).fill(0));
-  for (let k = 0; k < K; k++) { A[k][K + k] = 1; A[k][k] = -1; }                     // H_k
-  for (let k = 0; k < K - 1; k++) { A[K + k][k + 1] = 1; A[K + k][K + k] = -1; }     // UD_k
+  for (let k = 0; k < K; k++) { A[k][K + k] = 1; A[k][k] = -1; }
+  for (let k = 0; k < K - 1; k++) { A[K + k][k + 1] = 1; A[K + k][K + k] = -1; }
   return A;
 }
-function jitterTrace(L, A) {                                // tr(Sigma^-1 A A^T) = ||L^-1 A||_F^2
-  let tr = 0;
-  for (let c = 0; c < A[0].length; c++) {
-    const z = forwardSub(L, A.map(r => r[c]));
-    tr += z.reduce((a, v) => a + v * v, 0);
-  }
-  return tr;
-}
-function gaussian() {                                       // Box-Muller
+function gaussian() {
   let u = 0, v = 0;
   while (u === 0) u = Math.random();
   while (v === 0) v = Math.random();
@@ -263,185 +394,261 @@ function gaussian() {                                       // Box-Muller
 }
 
 // ======================================================================
-// Features from one attempt
+// Features
 // ======================================================================
-// keys: [{ch, code, down, up}] in press order, times in seconds.
-// Features as in the CMU data: H_k = up_k - down_k (k = 1..K), UD_k = down_{k+1} - up_k.
+// keys: [{ch, code, down, up}] in press order, seconds. H_k = up_k - down_k, UD_k = down_{k+1} - up_k.
 function featuresFromKeys(keys) {
   const K = keys.length, x = [];
   for (let k = 0; k < K; k++) x.push(keys[k].up - keys[k].down);
   for (let k = 0; k < K - 1; k++) x.push(keys[k + 1].down - keys[k].up);
   return x;
 }
+// event times back from features: press_1 = 0, press_{k+1} = press_k + H_k + UD_k, release_k = press_k + H_k
+function eventsFromFeatures(x, K) {
+  const press = [0], release = [];
+  for (let k = 0; k < K; k++) {
+    release.push(press[k] + x[k]);
+    if (k < K - 1) press.push(press[k] + x[k] + x[K + k]);
+  }
+  return { press, release };
+}
 function transform(x, K, logH) {
-  if (!logH) return x.slice();
-  return x.map((v, j) => (j < K ? Math.log(Math.max(v, 1e-4)) : v));
+  return logH ? x.map((v, j) => (j < K ? Math.log(Math.max(v, 1e-4)) : v)) : x.slice();
+}
+// jitter as x + A e: the same as shifting every key event by e
+function jitterFeatures(x, sigma, K) {
+  if (sigma === 0) return x.slice();
+  const A = eventMatrix(K), e = A[0].map(() => sigma * gaussian());
+  return x.map((v, i) => v + A[i].reduce((s, a, j) => s + a * e[j], 0));
 }
 
 // ======================================================================
-// State, storage
+// State and storage
 // ======================================================================
-let phrase = ".tie5Roanl";
-let enroll = [];          // raw feature vectors (seconds)
-let history = [];
-let mode = "enroll";
+const PHRASE = ".tie5Roanl";
+const K = PHRASE.length + 1, P = 2 * K - 1;               // 11 keys with Enter, 21 features
+const STORE = "keystroke-lab-v2";
+const RECOMMENDED = 5 * P;                                 // about 100 typings
+let people = [];          // [{name, enroll: [raw feature vectors]}]
+let active = 0;           // index of the person being enrolled / selected
+let mode = "test";
 let current = [];         // key events of the attempt being typed
-let model = null;
+let round = [];           // attempts of the current round
+let history = [];
+let models = [];          // fitted models, parallel to people
 const $ = id => document.getElementById(id);
-const storeKey = () => "typing-demo-v1:" + phrase;
-const K = () => phrase.length + 1;                        // phrase keys + Enter
-const P = () => 2 * K() - 1;
 
 function save() {
-  try { localStorage.setItem(storeKey(), JSON.stringify({ phrase, enroll })); } catch (e) {}
+  try { localStorage.setItem(STORE, JSON.stringify({ phrase: PHRASE, people })); } catch (e) {}
 }
-function builtinFor(ph) {
-  const b = window.BUILTIN_PROFILE;
-  return b && b.phrase === ph && Array.isArray(b.enroll) && b.enroll.length ? b : null;
-}
-function load() {
-  enroll = [];
+function loadPeople() {
+  people = [];
   try {
-    const d = JSON.parse(localStorage.getItem(storeKey()) || "null");
-    if (d && d.phrase === phrase && Array.isArray(d.enroll)) enroll = d.enroll;
+    const d = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (d && Array.isArray(d.people)) people = d.people.filter(p => p && p.name && Array.isArray(p.enroll));
   } catch (e) {}
-  // no saved typings in this browser: start from the built-in profile, if there is one
-  if (!enroll.length && builtinFor(phrase)) enroll = builtinFor(phrase).enroll.map(x => x.slice());
+  if (!people.length) {
+    const b = (window.BUILTIN_PROFILES || []).filter(p => p && p.name && p.phrase === PHRASE && Array.isArray(p.enroll));
+    people = b.map(p => ({ name: p.name, enroll: p.enroll.map(x => x.slice()) }));
+  }
+  if (!people.length) people = [{ name: "Trung", enroll: [] }];
+  active = Math.min(active, people.length - 1);
 }
 
 // ======================================================================
-// Model fitting and threshold
+// Models
 // ======================================================================
-function fit() {
-  model = null;
-  const n = enroll.length, p = P(), logH = $("logH").checked, k = K();
-  $("statN").textContent = n;
-  $("statP").textContent = p;
-  if (n < p + 2) {
-    $("statNeed").textContent = `${p + 2 - n} more`;
-    $("thrInfo").textContent = `Need at least p + 2 = ${p + 2} typings so that Sigma_hat is invertible ` +
-      `and the threshold can be calibrated (recommended: about ${5 * p} for a reliable demo).`;
-    return;
-  }
-  const X = enroll.map(x => transform(x, k, logH));
+function fitPerson(person) {
+  const n = person.enroll.length, logH = $("logH").checked;
+  if (n < P + 2) return { ok: false, n, why: `${P + 2 - n} more typings needed` };
+  const X = person.enroll.map(x => transform(x, K, logH));
   const m = mean(X);
   let L;
-  try { L = cholesky(covariance(X, m)); }
-  catch (e) {
-    $("statNeed").textContent = "not PD";
-    $("thrInfo").textContent = "Sigma_hat is not positive definite (some typings may be identical). Add more typings.";
-    return;
-  }
+  try { L = cholesky(covariance(X, m)); } catch (e) { return { ok: false, n, why: "typings too similar; add more" }; }
   const alpha = parseFloat($("alpha").value);
-  // leave-one-out d^2: fit on n-1 typings, score the one left out
   const loo = [];
   for (let i = 0; i < n; i++) {
     const Xi = X.filter((_, j) => j !== i), mi = mean(Xi);
     try { loo.push(mahalanobis2(X[i], mi, cholesky(covariance(Xi, mi)))); } catch (e) {}
   }
-  const tauChi2 = chi2quantile(1 - alpha, p);
+  const tauChi2 = chi2quantile(1 - alpha, P);
   const tauLoo = loo.length ? quantile(loo, 1 - alpha) : tauChi2;
-  const kind = $("thrKind").value;
-  model = { m, L, logH, tau: kind === "chi2" ? tauChi2 : tauLoo, tauChi2, tauLoo, kind,
-            trace: logH ? null : jitterTrace(L, eventMatrix(k)) };
-  $("statNeed").textContent = n < 4 * p ? "ok (more helps)" : "ready";
-  const fa = loo.filter(v => v > tauChi2).length / Math.max(loo.length, 1);
-  $("thrInfo").innerHTML =
-    `chi-squared &tau; = ${tauChi2.toFixed(1)} (p = ${p}, &alpha; = ${alpha}); calibrated &tau; = ${tauLoo.toFixed(1)}. ` +
-    `Using: <b>${kind === "chi2" ? "chi-squared" : "calibrated"}</b>. ` +
-    `On your own enrollment, the chi-squared threshold would reject ${(100 * fa).toFixed(0)}% of typings ` +
-    `(target ${(100 * alpha).toFixed(0)}%). Part of the gap comes from the small number of typings ` +
-    `(estimated &mu; and &Sigma; inflate d&sup2;) and part from real typing not being normal.`;
+  const rawMean = mean(person.enroll);
+  return { ok: true, n, m, L, logH, rawMean, tauChi2, tauLoo,
+           tau: $("thrKind").value === "chi2" ? tauChi2 : tauLoo,
+           faChi2: loo.filter(v => v > tauChi2).length / Math.max(loo.length, 1) };
+}
+function refit() {
+  models = people.map(fitPerson);
+  renderPeople();
+  const ready = models.filter(m => m.ok);
+  if (!ready.length) {
+    $("thrInfo").textContent = `Each person needs at least ${P + 2} typings before the page can recognise them ` +
+      `(about ${RECOMMENDED} for reliable results).`;
+    return;
+  }
+  const alpha = $("alpha").value;
+  const parts = people.map((p, i) => models[i].ok
+    ? `${p.name}: &tau; = ${models[i].tau.toFixed(1)}` : `${p.name}: not ready`).join("; ");
+  const worst = Math.max(...ready.map(m => m.faChi2));
+  $("thrInfo").innerHTML = `${parts}. With the chi-squared threshold (&tau; = ${ready[0].tauChi2.toFixed(1)} at ` +
+    `&alpha; = ${alpha}), up to ${(100 * worst).toFixed(0)}% of a person's own typings would be rejected: real typing ` +
+    `is not exactly normal, which is why the calibrated threshold is the default.`;
 }
 
 // ======================================================================
-// Scoring a test attempt (with optional jitter)
+// Scoring
 // ======================================================================
-function scoreTest(keys) {
-  const sigma = parseFloat($("sigma").value) / 1000;          // ms -> s
-  const jittered = keys.map(k => ({ ...k, down: k.down + sigma * gaussian(), up: k.up + sigma * gaussian() }));
-  const xClean = transform(featuresFromKeys(keys), K(), model.logH);
-  const xJit = transform(featuresFromKeys(jittered), K(), model.logH);
-  const d2clean = mahalanobis2(xClean, model.m, model.L);
-  const d2 = mahalanobis2(xJit, model.m, model.L);
-  const you = d2 <= model.tau;
-  const who = $("who").value;
-  history.unshift({ who, label: who === "me" ? "enrolled person" : "someone else",
-                    sigmaMs: sigma * 1000, d2, tau: model.tau, you });
-  renderResult(d2, you, d2clean, sigma);
-  renderHistory();
+// score one attempt (raw features) against every ready person; the closest match below its threshold wins
+function identify(xRaw) {
+  const scores = people.map((p, i) => {
+    const m = models[i];
+    if (!m.ok) return null;
+    const d2 = mahalanobis2(transform(xRaw, K, m.logH), m.m, m.L);
+    return { name: p.name, i, d2, tau: m.tau, ratio: d2 / m.tau };
+  }).filter(Boolean);
+  const best = scores.reduce((a, b) => (!a || b.ratio < a.ratio ? b : a), null);
+  return { scores, best, match: best && best.ratio <= 1 ? best.name : null };
+}
+function roundSize() { return parseInt($("rule").value, 10); }
+function decideRound(attempts) {
+  const votes = {};
+  for (const a of attempts) if (a.match) votes[a.match] = (votes[a.match] || 0) + 1;
+  const need = Math.floor(attempts.length / 2) + 1;
+  const winner = Object.keys(votes).find(n => votes[n] >= need) || null;
+  return { winner, votes };
 }
 
-// A stored CMU attempt has features, not key times. Jitter is applied as x + A e,
-// which is exactly what shifting every key event by e does (Proposition 4).
-function jitterFeatures(x, sigma) {
-  if (sigma === 0) return x.slice();
-  const A = eventMatrix(K()), e = A[0].map(() => sigma * gaussian());
-  return x.map((v, i) => v + A[i].reduce((s, a, j) => s + a * e[j], 0));
+// ======================================================================
+// Rendering
+// ======================================================================
+function renderPeople() {
+  $("people").innerHTML = people.map((p, i) => {
+    const m = models[i] || {}, n = p.enroll.length, pct = Math.min(100, 100 * n / RECOMMENDED);
+    const state = m.ok ? (n >= 4 * P ? "ready" : "usable, more helps") : (m.why || "");
+    return `<button class="person" type="button" data-i="${i}" aria-pressed="${i === active}">
+      <span class="name">${escapeHtml(p.name)}</span><span class="count">${n} / ${RECOMMENDED}</span>
+      <span class="state ${m.ok && n >= 4 * P ? "ready" : ""}">${state}</span><span></span>
+      <span class="meter"><i style="width:${pct}%"></i></span></button>`;
+  }).join("");
+  for (const el of document.querySelectorAll(".person"))
+    el.onclick = () => { active = +el.dataset.i; renderPeople(); updateModeText(); };
+  $("needNote").textContent = mode === "enroll" ? `adding typings to ${people[active].name}` : "";
 }
-function scoreStranger(att, record) {
-  const sigma = parseFloat($("sigma").value) / 1000;
-  const xClean = transform(att.x, K(), model.logH);
-  const d2clean = mahalanobis2(xClean, model.m, model.L);
-  const d2 = mahalanobis2(transform(jitterFeatures(att.x, sigma), K(), model.logH), model.m, model.L);
-  const you = d2 <= model.tau;
-  if (record) {
-    history.unshift({ who: "other", label: `CMU ${att.subject} (session ${att.session}, rep ${att.rep})`,
-                      sigmaMs: sigma * 1000, d2, tau: model.tau, you });
-    renderResult(d2, you, d2clean, sigma);
-    renderHistory();
+function renderSlots() {
+  const k = roundSize();
+  const cells = [];
+  for (let i = 0; i < k; i++) {
+    const a = round[i];
+    if (!a) cells.push(`<div class="slot">typing ${i + 1}<b>&ndash;</b></div>`);
+    else cells.push(`<div class="slot ${a.match ? "match" : "unknown"}">typing ${i + 1}<b>${a.match ? escapeHtml(a.match) : "unknown"}</b></div>`);
   }
-  return { d2, you };
+  $("slots").innerHTML = cells.join("");
 }
-function cmuReady() {
-  if (!window.CMU_STRANGERS) { $("cmuInfo").textContent = "cmu_strangers.js was not found next to this page."; return false; }
-  if (phrase !== window.CMU_STRANGERS.phrase) {
-    $("cmuInfo").textContent = `The CMU subjects typed "${window.CMU_STRANGERS.phrase}"; switch to that phrase to use them.`;
-    return false;
-  }
-  if (!model) { $("cmuInfo").textContent = "Enroll first (or load the built-in profile)."; return false; }
-  return true;
+function renderVerdict(state, who, why) {
+  const v = $("verdict");
+  v.className = "verdict" + (state ? " " + state : "");
+  $("verdictWho").textContent = who;
+  $("verdictWhy").textContent = why;
 }
-function renderResult(d2, you, d2clean, sigma) {
-  const r = $("result");
-  r.className = "result " + (you ? "you" : "notyou");
-  r.innerHTML = `<div class="big">${you ? "Looks like you" : "Not you"}</div>` +
-    `<div>d&sup2; = <b>${d2.toFixed(1)}</b> ${you ? "&le;" : "&gt;"} &tau; = ${model.tau.toFixed(1)}</div>`;
-  const top = Math.max(model.tau * 2, d2 * 1.1);
-  $("barFill").style.width = Math.min(100, 100 * d2 / top) + "%";
-  $("barFill").style.background = you ? "var(--good)" : "var(--bad)";
-  $("barTick").style.left = (100 * model.tau / top) + "%";
-  if (sigma > 0) {
-    let s = `Without noise this attempt had d&sup2; = ${d2clean.toFixed(1)}; with &sigma; = ${(1000 * sigma).toFixed(0)} ms it has ${d2.toFixed(1)}.`;
-    if (model.trace !== null)
-      s += ` Theory: noise adds &sigma;&sup2; tr(&Sigma;<sup>-1</sup>AA<sup>T</sup>) = ${(sigma * sigma * model.trace).toFixed(1)} to d&sup2; on average.`;
-    else s += " (The average-increase formula is exact for raw features; untick log of hold times to see it.)";
-    $("jitterInfo").innerHTML = s;
-  } else {
-    $("jitterInfo").innerHTML = "Each key press and release of the test attempt is shifted by N(0, &sigma;&sup2;) before scoring.";
+function renderGauge(res) {
+  if (!res || !res.scores.length) {
+    $("gauge").innerHTML = `<p class="small muted">Enroll at least one person to see distances.</p>`; return;
   }
+  const top = Math.max(...res.scores.map(s => Math.max(s.d2, s.tau * 1.6)));
+  $("gauge").innerHTML = res.scores.map(s => {
+    const w = Math.min(100, 100 * s.d2 / top), t = 100 * s.tau / top;
+    return `<div class="gauge-row"><span>${escapeHtml(s.name)}</span>
+      <span class="gauge-track"><span class="gauge-fill ${s.ratio <= 1 ? "hit" : ""}" style="width:${w}%"></span>
+      <span class="gauge-tick" style="left:${t}%"></span></span>
+      <span class="num" style="text-align:right">${s.d2 >= 1000 ? s.d2.toExponential(1) : s.d2.toFixed(1)}</span></div>`;
+  }).join("");
+}
+// timing trace: one bar per key from press to release, alternating lanes so overlaps stay visible
+function renderTrace(xRaw, ghostRaw, label) {
+  const svg = $("trace"), W = 760, H = 170, left = 34, right = 14, laneY = [44, 82], barH = 22;
+  const ev = eventsFromFeatures(xRaw, K), gh = ghostRaw ? eventsFromFeatures(ghostRaw, K) : null;
+  const end = Math.max(ev.release[K - 1], gh ? gh.release[K - 1] : 0) * 1000;
+  const span = niceCeil(end), x = ms => left + (W - left - right) * ms / span;
+  const keys = [...PHRASE.split(""), "↵"];
+  const css = getComputedStyle(document.documentElement);
+  const col = n => css.getPropertyValue(n).trim();
+  let g = "";
+  const step = span / 5;
+  for (let t = 0; t <= span + 1e-9; t += step) {
+    g += `<line x1="${x(t)}" y1="24" x2="${x(t)}" y2="${H - 34}" stroke="${col("--grid")}" stroke-width="1"/>`;
+    g += `<text x="${x(t)}" y="${H - 18}" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="11" fill="${col("--ink-soft")}">${Math.round(t)}</text>`;
+  }
+  g += `<text x="${W - right}" y="${H - 4}" text-anchor="end" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="11" fill="${col("--ink-soft")}">ms</text>`;
+  for (let k = 0; k < K; k++) {
+    const y = laneY[k % 2];
+    if (gh) g += `<rect x="${x(gh.press[k] * 1000)}" y="${y - 4}" width="${Math.max(2, x(gh.release[k] * 1000) - x(gh.press[k] * 1000))}" height="${barH + 8}" fill="none" stroke="${col("--ghost")}" stroke-width="1.5" rx="1"/>`;
+    const x0 = x(ev.press[k] * 1000), w = Math.max(2, x(ev.release[k] * 1000) - x0);
+    g += `<rect x="${x0}" y="${y}" width="${w}" height="${barH}" fill="${col("--cobalt")}" rx="1"/>`;
+    g += `<text x="${x0 + w / 2}" y="${y - 8}" text-anchor="middle" font-family="IBM Plex Mono, Consolas, monospace" font-size="12" font-weight="500" fill="${col("--ink")}">${escapeHtml(keys[k])}</text>`;
+  }
+  svg.innerHTML = g;
+  $("traceCaption").textContent = label;
+}
+function niceCeil(v) {
+  const steps = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000];
+  return steps.find(s => s >= v) || Math.ceil(v / 5000) * 5000;
 }
 function renderHistory() {
-  const me = history.filter(h => h.who === "me"), oth = history.filter(h => h.who === "other");
-  $("faRate").textContent = me.length ? `${me.filter(h => !h.you).length} / ${me.length}` : "-";
-  $("detRate").textContent = oth.length ? `${oth.filter(h => !h.you).length} / ${oth.length}` : "-";
-  $("nTests").textContent = history.length;
-  $("hist").innerHTML = history.map((h, i) =>
-    `<tr><td>${history.length - i}</td><td>${h.label}</td>` +
-    `<td>${h.sigmaMs.toFixed(0)}</td><td>${h.d2.toFixed(1)}</td><td>${h.tau.toFixed(1)}</td>` +
-    `<td style="color:var(${h.you ? "--good" : "--bad"})">${h.summary || (h.you ? "you" : "not you")}</td></tr>`).join("");
+  const known = history.filter(h => h.winner).length;
+  $("tRounds").textContent = history.length;
+  $("tKnown").textContent = known;
+  $("tUnknown").textContent = history.length - known;
+  $("hist").innerHTML = history.map((h, i) => `<tr><td class="num">${history.length - i}</td><td>${escapeHtml(h.typist)}</td>
+    <td><span class="pill ${h.winner ? "match" : "unknown"}">${h.winner ? escapeHtml(h.winner) : "unknown"}</span>
+    <span class="small muted">${h.detail}</span></td>
+    <td class="num">${h.d2 >= 1000 ? h.d2.toExponential(1) : h.d2.toFixed(1)}</td><td class="num">${h.tau.toFixed(1)}</td>
+    <td class="num">${h.sigmaMs}</td></tr>`).join("");
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function msg(text, cls = "") { const m = $("msg"); m.textContent = text; m.className = cls; }
+
+// ======================================================================
+// One typed or replayed attempt in Identify mode
+// ======================================================================
+function sigmaSeconds() { return parseFloat($("sigma").value) / 1000; }
+function scoreAttempt(xRaw, typist) {
+  if (!models.some(m => m.ok)) { msg("Enroll someone first: switch to Enroll a person.", "bad"); return; }
+  const sigma = sigmaSeconds();
+  const xUsed = jitterFeatures(xRaw, sigma, K);
+  const res = identify(xUsed);
+  round.push(res);
+  const closest = res.best;
+  renderTrace(xUsed, closest ? models[closest.i].rawMean : null,
+    closest ? `this attempt against ${closest.name}'s average rhythm, in ms` : "milliseconds from the first key press");
+  renderGauge(res);
+  const k = roundSize();
+  if (round.length < k) {
+    renderSlots();
+    renderVerdict("", `Typing ${round.length} of ${k}`, `${res.match ? "Looks like " + res.match : "No match"} so far. Type the password again.`);
+    return;
+  }
+  const { winner, votes } = decideRound(round);
+  renderSlots();
+  const detail = k === 1 ? (winner ? "1 typing" : "1 typing") : `${winner ? votes[winner] : 0} of ${k} typings`;
+  renderVerdict(winner ? "match" : "unknown", winner || "Unknown",
+    winner ? `${detail} matched ${winner}.` : `No enrolled person matched at least ${Math.floor(k / 2) + 1} of ${k} typings.`);
+  history.unshift({ typist, winner, detail: k === 1 ? "" : `(${detail})`, d2: closest ? closest.d2 : NaN,
+                    tau: closest ? closest.tau : NaN, sigmaMs: Math.round(sigma * 1000) });
+  renderHistory();
+  round = [];
 }
 
 // ======================================================================
 // Keyboard capture
 // ======================================================================
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab"]);
-function msg(text, cls = "") { const m = $("msg"); m.textContent = text; m.className = "msg " + cls; }
-function restart(text) { current = []; $("typebox").value = ""; if (text) msg(text, "warn"); }
-
+function restartTyping() { current = []; $("typebox").value = ""; }
 $("typebox").addEventListener("keydown", e => {
   if (e.repeat || MODIFIERS.has(e.key)) return;
-  if (e.key === "Backspace") { e.preventDefault(); restart("Started over."); return; }
+  if (e.key === "Backspace") { e.preventDefault(); restartTyping(); msg("Started this typing over."); return; }
   if (e.key === "Enter") e.preventDefault();
   current.push({ ch: e.key, code: e.code, down: e.timeStamp / 1000, up: null });
 });
@@ -449,107 +656,153 @@ $("typebox").addEventListener("keyup", e => {
   if (MODIFIERS.has(e.key)) return;
   for (let i = current.length - 1; i >= 0; i--)
     if (current[i].code === e.code && current[i].up === null) { current[i].up = e.timeStamp / 1000; break; }
-  if (e.key === "Enter") finishAttempt();
+  if (e.key === "Enter") finishTyping();
 });
-function finishAttempt() {
+function finishTyping() {
   const keys = current;
-  restart();
+  restartTyping();
   const typed = keys.filter(k => k.ch !== "Enter").map(k => k.ch).join("");
-  if (typed !== phrase || keys.length !== K() || keys[keys.length - 1].ch !== "Enter") {
-    msg(`That was "${typed}", not "${phrase}". Not counted, try again.`, "bad"); return;
+  if (typed !== PHRASE || keys.length !== K || keys[keys.length - 1].ch !== "Enter") {
+    msg(`That was "${typed}". Type exactly ${PHRASE} and press Enter; this one was not counted.`, "bad"); return;
   }
-  if (keys.some(k => k.up === null)) { msg("A key was still held down. Not counted, try again.", "bad"); return; }
+  if (keys.some(k => k.up === null)) { msg("A key was still held down when you pressed Enter. Not counted, try again.", "bad"); return; }
+  const x = featuresFromKeys(keys);
   if (mode === "enroll") {
-    enroll.push(featuresFromKeys(keys));
-    save(); fit();
-    msg(`Typing ${enroll.length} saved.`, "good");
+    people[active].enroll.push(x);
+    save(); refit();
+    renderTrace(x, models[active].ok ? models[active].rawMean : null, `${people[active].name}'s typing ${people[active].enroll.length}`);
+    msg(`Saved typing ${people[active].enroll.length} for ${people[active].name}.`, "good");
   } else {
-    if (!model) { msg("Enroll enough typings first.", "bad"); return; }
-    scoreTest(keys);
-    msg("Scored. Type again to test another attempt.", "good");
+    msg("");
+    scoreAttempt(x, "typed here");
   }
 }
 
 // ======================================================================
-// Controls
+// CMU strangers
 // ======================================================================
-function setMode(m) {
-  mode = m;
-  $("modeEnroll").classList.toggle("on", m === "enroll");
-  $("modeTest").classList.toggle("on", m === "test");
-  $("whoWrap").style.display = m === "test" ? "" : "none";
-  restart();
-  msg(m === "enroll" ? "Enroll: the enrolled person types the phrase several times." :
-                       "Test: pick who is typing, then type the phrase.");
-  $("typebox").focus();
+function cmuReady() {
+  if (!window.CMU_STRANGERS) { $("cmuInfo").textContent = "cmu_strangers.js was not found next to this page."; return false; }
+  if (!models.some(m => m.ok)) { $("cmuInfo").textContent = "Enroll someone first, so there is a profile to compare with."; return false; }
+  return true;
 }
-$("modeEnroll").onclick = () => setMode("enroll");
-$("modeTest").onclick = () => setMode("test");
-$("applyPhrase").onclick = () => {
-  const v = $("phrase").value;
-  if (!v) return;
-  phrase = v; load(); history = []; renderHistory(); fit(); restart();
-  msg(`Phrase set to "${phrase}" (${K()} keys with Enter, p = ${P()} features).`, "good");
-};
-for (const id of ["logH", "thrKind", "alpha"]) $(id).onchange = fit;
-$("sigma").oninput = () => { $("sigmaVal").textContent = $("sigma").value + " ms"; };
-$("undoBtn").onclick = () => { enroll.pop(); save(); fit(); msg("Removed the last typing.", "warn"); };
-$("resetBtn").onclick = () => {
-  if (!confirm("Delete all enrollment typings for this phrase?")) return;
-  enroll = []; save(); history = []; renderHistory(); fit(); msg("Profile reset.", "warn");
-};
-$("clearHist").onclick = () => { history = []; renderHistory(); };
+function cmuBySubject() {
+  const by = {};
+  for (const a of window.CMU_STRANGERS.attempts) (by[a.subject] = by[a.subject] || []).push(a);
+  return by;
+}
+function pickN(list, n) { return [...list].sort(() => Math.random() - 0.5).slice(0, n); }
 $("cmuOne").onclick = () => {
   if (!cmuReady()) return;
-  const all = window.CMU_STRANGERS.attempts;
-  const att = all[Math.floor(Math.random() * all.length)];
-  const r = scoreStranger(att, true);
-  $("cmuInfo").textContent = `CMU subject ${att.subject}: d² = ${r.d2.toFixed(1)}, ${r.you ? "accepted as you" : "rejected: not you"}.`;
+  const by = cmuBySubject(), subjects = Object.keys(by);
+  const s = subjects[Math.floor(Math.random() * subjects.length)];
+  round = [];
+  for (const a of pickN(by[s], roundSize())) scoreAttempt(a.x, `CMU ${s}`);
+  const last = history[0];
+  $("cmuInfo").textContent = `CMU subject ${s}: ${last && last.winner ? "wrongly identified as " + last.winner : "rejected as unknown"}.`;
 };
 $("cmuAll").onclick = () => {
   if (!cmuReady()) return;
-  const bySubject = {};
-  for (const a of window.CMU_STRANGERS.attempts) (bySubject[a.subject] = bySubject[a.subject] || []).push(a);
-  const picks = Object.values(bySubject).map(list => list[Math.floor(Math.random() * list.length)]);
-  const res = picks.map(a => scoreStranger(a, false));
-  const caught = res.filter(r => !r.you).length;
-  const med = quantile(res.map(r => r.d2), 0.5);
-  const sigmaMs = parseFloat($("sigma").value);
-  history.unshift({ who: "summary", label: `all ${picks.length} CMU typists`, sigmaMs,
-                    d2: med, tau: model.tau, you: caught < picks.length / 2, summary: `${caught}/${picks.length} caught` });
+  const by = cmuBySubject(), k = roundSize(), sigma = sigmaSeconds();
+  let rejected = 0; const fooled = {};
+  for (const s of Object.keys(by)) {
+    const attempts = pickN(by[s], k).map(a => identify(jitterFeatures(a.x, sigma, K)));
+    const { winner } = decideRound(attempts);
+    if (winner) fooled[winner] = (fooled[winner] || 0) + 1; else rejected++;
+  }
+  const total = Object.keys(by).length;
+  const f = Object.entries(fooled).map(([n, c]) => `${c} matched ${n}`).join(", ");
+  $("cmuInfo").textContent = `${rejected} of ${total} CMU typists rejected as unknown` +
+    (f ? `; ${f}` : "") + ` (${k === 1 ? "one typing each" : "best of " + k}${sigma ? `, noise ${Math.round(sigma * 1000)} ms` : ""}).`;
+  history.unshift({ typist: `all ${total} CMU typists`, winner: null, detail: `(${rejected}/${total} rejected)`,
+                    d2: NaN, tau: NaN, sigmaMs: Math.round(sigma * 1000) });
   renderHistory();
-  $("cmuInfo").textContent = `Caught ${caught} of ${picks.length} CMU typists (median d² ${med.toFixed(1)}, ` +
-    `threshold ${model.tau.toFixed(1)}${sigmaMs ? `, noise ${sigmaMs} ms` : ""}).`;
 };
-$("builtinBtn").onclick = () => {
-  const b = builtinFor(phrase);
-  if (!b) { msg(`No built-in profile for "${phrase}".`, "bad"); return; }
-  enroll = b.enroll.map(x => x.slice()); save(); history = []; renderHistory(); fit();
-  msg(`Loaded the built-in profile (${enroll.length} typings).`, "good");
+
+// ======================================================================
+// Controls
+// ======================================================================
+function updateModeText() {
+  if (mode === "enroll") msg(`Enrolling ${people[active].name}: type the password about ${RECOMMENDED} times. Each typing is saved.`);
+  else msg("Identify: anyone can type. The page decides after " + (roundSize() === 1 ? "each typing." : roundSize() + " typings."));
+  $("needNote").textContent = mode === "enroll" ? `adding typings to ${people[active].name}` : "";
+}
+function setMode(m) {
+  mode = m; round = []; renderSlots();
+  $("modeTest").setAttribute("aria-pressed", m === "test");
+  $("modeEnroll").setAttribute("aria-pressed", m === "enroll");
+  restartTyping(); updateModeText();
+  renderVerdict("", m === "enroll" ? "Enrolling" : "Waiting",
+    m === "enroll" ? `Typings go to ${people[active].name}.` : "Type the password to start a round.");
+  $("typebox").focus();
+}
+$("modeTest").onclick = () => setMode("test");
+$("modeEnroll").onclick = () => setMode("enroll");
+$("addPerson").onclick = () => {
+  const name = $("newName").value.trim();
+  if (!name) { msg("Write a name first.", "bad"); return; }
+  if (people.some(p => p.name.toLowerCase() === name.toLowerCase())) { msg(`${name} is already enrolled.`, "bad"); return; }
+  people.push({ name, enroll: [] }); active = people.length - 1; $("newName").value = "";
+  save(); refit(); setMode("enroll");
+};
+$("undoBtn").onclick = () => {
+  if (!people[active].enroll.length) return;
+  people[active].enroll.pop(); save(); refit(); msg(`Removed ${people[active].name}'s last typing.`);
+};
+let deleteArmed = false;
+$("resetBtn").onclick = () => {
+  if (!deleteArmed) {
+    deleteArmed = true; $("resetBtn").textContent = `Click again to delete ${people[active].name}`;
+    setTimeout(() => { deleteArmed = false; $("resetBtn").textContent = "Delete this person"; }, 4000);
+    return;
+  }
+  deleteArmed = false; $("resetBtn").textContent = "Delete this person";
+  const gone = people.splice(active, 1)[0];
+  if (!people.length) people.push({ name: "Trung", enroll: [] });
+  active = 0; save(); refit(); msg(`Deleted ${gone.name}.`);
 };
 $("exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify({ phrase, enroll }, null, 1)], { type: "application/json" });
+  const data = people.map(p => ({ name: p.name, phrase: PHRASE, enroll: p.enroll }));
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "typing_profile.json";
-  a.click();
+  a.href = URL.createObjectURL(blob); a.download = "typing_profiles.json"; a.click();
   URL.revokeObjectURL(a.href);
 };
 $("importBtn").onclick = () => $("importFile").click();
 $("importFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
-    const d = JSON.parse(await f.text());
-    if (!d.phrase || !Array.isArray(d.enroll)) throw new Error();
-    phrase = d.phrase; $("phrase").value = phrase; enroll = d.enroll;
-    save(); history = []; renderHistory(); fit();
-    msg(`Loaded ${enroll.length} typings for "${phrase}".`, "good");
+    let d = JSON.parse(await f.text());
+    if (!Array.isArray(d)) d = [d];
+    let added = 0;
+    for (const p of d) {
+      if (!p || !Array.isArray(p.enroll) || (p.phrase && p.phrase !== PHRASE)) continue;
+      const name = p.name || `Person ${people.length + 1}`;
+      const old = people.findIndex(q => q.name.toLowerCase() === name.toLowerCase());
+      if (old >= 0) people[old].enroll = p.enroll; else people.push({ name, enroll: p.enroll });
+      added++;
+    }
+    people = people.filter(p => p.enroll.length || people.length === 1);
+    save(); refit();
+    msg(added ? `Imported ${added} profile${added > 1 ? "s" : ""}.` : "No usable profile in that file.", added ? "good" : "bad");
   } catch (err) { msg("That file is not a profile exported from this page.", "bad"); }
   e.target.value = "";
 };
+$("clearHist").onclick = () => { history = []; renderHistory(); };
+for (const id of ["logH", "thrKind", "alpha"]) $(id).onchange = () => { round = []; refit(); renderSlots(); };
+$("rule").onchange = () => { round = []; renderSlots(); updateModeText(); };
+$("sigma").oninput = () => {
+  $("sigmaVal").innerHTML = `${$("sigma").value}&nbsp;ms`;
+  $("jitterInfo").textContent = +$("sigma").value
+    ? `Every key press and release is shifted by noise with standard deviation ${$("sigma").value} ms before scoring. ` +
+      `The report shows this raises d² by σ² tr(Σ⁻¹AAᵀ) on average, so the typist stops matching their own profile.`
+    : "The noise slider shifts every key press and release by a random amount before scoring: the timing-jitter defense from the report.";
+};
 
-// start
-load(); fit(); setMode("enroll");
+// start in a realistic state: the CMU example attempt drawn, profiles loaded
+loadPeople(); refit(); renderSlots(); renderHistory();
+if (window.CMU_STRANGERS) renderTrace(window.CMU_STRANGERS.attempts[0].x, null, "example: a CMU subject's typing, in ms");
+setMode("test");
 </script>
 </body>
 </html>
