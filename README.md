@@ -214,9 +214,16 @@ Google Sheet by a small Apps Script (`demo/sheet_script.gs`), and the page reads
 Each row is one typing: time, name and the 21 timings in seconds. Only the sheet's owner can delete rows.
 Typings that cannot be sent yet are kept in the browser and sent later; with `SCRIPT_URL` empty the page
 keeps everything in the browser. Profiles can also be exported, and profiles listed in
-`demo/builtin_profile.js` load automatically when no shared list is used. On CMU data, with two people enrolled (100 typings
-each, α = 0.20, best of 3), the enrolled people were named correctly in 40/40 and 33/40 rounds and
-91% of rounds by other, practiced CMU typists were rejected.
+`demo/builtin_profile.js` load automatically when no shared list is used.
+
+With only a few typings per person, Σ̂ is nearly singular (23 typings for 21 features gave thresholds
+in the thousands, so one person matched almost anyone). The page therefore shrinks each person's
+covariance toward their own variances with correlations pooled over the 51 CMU typists
+(Σ = (n Σ̂ + k D R D)/(n + k), k = 20; `demo/cmu_shape.js`), caps the calibrated threshold at 120, and
+matches a person after 15 typings. `python demo/evaluate_demo.py` measures this on CMU data (rounds
+of 3 typings, tested in the same session as enrollment): with 4 people enrolled on 15 typings each,
+the owner is named in 74% of rounds and 80% of strangers are rejected; without shrinkage, at 23
+typings, only 15% of strangers are rejected.
 
 ## Data
 

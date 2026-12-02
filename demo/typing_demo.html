@@ -343,6 +343,7 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
 
 <script src="cmu_strangers.js"></script>
 <script src="builtin_profile.js"></script>
+<script src="cmu_shape.js"></script>
 <script>
 "use strict";
 // ======================================================================
@@ -361,6 +362,15 @@ function covariance(X, m) {
     for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) S[i][j] += d[i] * d[j];
   }
   return S.map(r => r.map(v => v / n));                     // Sigma_hat = (1/n) X_c^T X_c
+}
+// With few typings Sigma_hat is nearly singular. Shrink it toward a target with the person's own
+// variances and the correlations pooled over the 51 CMU typists:
+//   Sigma = (n Sigma_hat + k D R D) / (n + k),  D = diag(own standard deviations), R = CMU correlations
+function shrunkCovariance(X, m, logH) {
+  const S = covariance(X, m), R = window.CMU_SHAPE && window.CMU_SHAPE[logH ? "log" : "raw"];
+  if (!R) return S;
+  const n = X.length, d = S.map((r, i) => Math.sqrt(Math.max(r[i], 1e-8)));
+  return S.map((r, i) => r.map((v, j) => (n * v + SHRINK_K * R[i][j] * d[i] * d[j]) / (n + SHRINK_K)));
 }
 function cholesky(S, tol = 1e-12) {
   const p = S.length, L = Array.from({ length: p }, () => new Array(p).fill(0));
@@ -470,10 +480,11 @@ function jitterFeatures(x, sigma, K) {
 const PHRASE = ".tie5Roanl";
 const K = PHRASE.length + 1, P = 2 * K - 1;               // 11 keys with Enter, 21 features
 const STORE = "keystroke-lab-v2";
-const RECOMMENDED = 5 * P;                                 // about 100 typings
-// with fewer typings the covariance is nearly singular, the calibrated threshold explodes and that
-// person matches almost anyone (CMU check: 23 typings each, only 4% of strangers rejected; 50 typings, 70%)
-const MIN_TYPINGS = 50;
+// Without shrinkage, 23 typings give a near-singular covariance and a calibrated threshold in the
+// thousands, so that person matches almost anyone. With shrinkage (k = 20) and a cap on tau, a person
+// can be matched after 15 typings (see demo/evaluate_demo.py).
+const SHRINK_K = 20, TAU_CAP = 120;
+const MIN_TYPINGS = 15, RECOMMENDED = 30;
 let people = [];          // [{name, enroll: [raw feature vectors]}]
 let active = 0;           // index of the person being enrolled / selected
 let mode = "test";
@@ -630,15 +641,15 @@ function fitPerson(person) {
   const X = person.enroll.map(x => transform(x, K, logH));
   const m = mean(X);
   let L;
-  try { L = cholesky(covariance(X, m)); } catch (e) { return { ok: false, n, why: "typings too similar; add more" }; }
+  try { L = cholesky(shrunkCovariance(X, m, logH)); } catch (e) { return { ok: false, n, why: "typings too similar; add more" }; }
   const alpha = parseFloat($("alpha").value);
   const loo = [];
   for (let i = 0; i < n; i++) {
     const Xi = X.filter((_, j) => j !== i), mi = mean(Xi);
-    try { loo.push(mahalanobis2(X[i], mi, cholesky(covariance(Xi, mi)))); } catch (e) {}
+    try { loo.push(mahalanobis2(X[i], mi, cholesky(shrunkCovariance(Xi, mi, logH)))); } catch (e) {}
   }
   const tauChi2 = chi2quantile(1 - alpha, P);
-  const tauLoo = loo.length ? quantile(loo, 1 - alpha) : tauChi2;
+  const tauLoo = Math.min(loo.length ? quantile(loo, 1 - alpha) : tauChi2, TAU_CAP);   // no one gets a huge net
   const rawMean = mean(person.enroll);
   return { ok: true, n, m, L, logH, rawMean, tauChi2, tauLoo,
            tau: $("thrKind").value === "chi2" ? tauChi2 : tauLoo,
@@ -691,10 +702,10 @@ function decideRound(attempts) {
 function renderPeople() {
   $("people").innerHTML = people.map((p, i) => {
     const m = models[i] || {}, n = p.enroll.length, pct = Math.min(100, 100 * n / RECOMMENDED);
-    const state = m.ok ? (n >= 4 * P ? "ready" : "usable, more helps") : (m.why || "");
+    const state = m.ok ? (n >= RECOMMENDED ? "ready" : "usable, more helps") : (m.why || "");
     return `<button class="person" type="button" data-i="${i}" aria-pressed="${i === active}">
       <span class="name">${escapeHtml(p.name)}</span><span class="count">${n} / ${RECOMMENDED}</span>
-      <span class="state ${m.ok && n >= 4 * P ? "ready" : ""}">${state}</span><span></span>
+      <span class="state ${m.ok && n >= RECOMMENDED ? "ready" : ""}">${state}</span><span></span>
       <span class="meter"><i style="width:${pct}%"></i></span></button>`;
   }).join("");
   for (const el of document.querySelectorAll(".person"))
