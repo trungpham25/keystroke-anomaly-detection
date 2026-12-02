@@ -1042,6 +1042,7 @@ $("sigma").oninput = () => { $("sigmaVal").textContent = `${$("sigma").value} ms
 // ======================================================================
 function showView(v) {
   const add = v === "add", enrolling = add && active >= 0;
+  if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);   // keep the tabs in step
   mode = enrolling ? "enroll" : "test";
   $("introTry").hidden = add;
   $("resultTry").hidden = add;
