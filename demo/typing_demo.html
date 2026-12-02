@@ -818,10 +818,15 @@ function scoreAttempt(xRaw, typist, replay = false) {
     }
     const { winner, votes } = decideRound(attempts);
     const n = readyPeople().length;
-    if (winner) renderVerdict("yes", winner, `${votes[winner]} of ${ROUND} typings matched ${escapeHtml(winner)}'s rhythm.` +
-      (typist === "you" ? ` If that's you, ${moreLink(winner, "add more typings")} to sharpen it. If not, <a href="#add">add yourself</a>.` : ""));
+    const w = winner && escapeHtml(winner);
+    const someoneElse = `Someone else? <a href="#add">Add yourself</a> so it can tell you apart.`;
+    if (winner) renderVerdict("yes", winner, `${votes[winner]} of ${ROUND} typings matched ${w}'s rhythm.` +
+      (typist !== "you" ? "" : votes[winner] < ROUND
+        ? `<br>Are you ${w}? ${moreLink(winner, "Add more typings")} so it recognizes you more reliably. ${someoneElse}`
+        : `<br>${someoneElse}`));
     else renderVerdict("no", "Not sure who this is", `None of the ${n === 1 ? "person" : n + " people"} on this page matched at least 2 of the 3 typings.` +
-      (typist === "you" ? ` <a href="#add">Add yourself</a>, or if you're already on the page, add more typings to your name.` : ""));
+      (typist !== "you" ? "" : `<br>New here? <a href="#add">Add yourself</a> so it can learn your rhythm. ` +
+                                `Already on the page? <a href="#add">Pick your name</a> to add more typings.`));
   };
   if (dur) setTimeout(show, dur + 120); else show();
   return dur;
