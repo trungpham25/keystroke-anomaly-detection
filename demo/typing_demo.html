@@ -135,11 +135,16 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .namerow { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .namerow input { flex: 1 1 220px; max-width: 360px; font: 600 var(--t-md)/1.2 var(--display); color: var(--fg); background: var(--key);
                  border: 1px solid var(--line); border-bottom: 3px solid var(--key-edge); border-radius: 8px; padding: 10px var(--s3); }
-.already { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: var(--t-sm); color: var(--muted); }
-.already button { background: none; border: 0; padding: 0; color: var(--fg); font-size: var(--t-sm); font-weight: 600;
-                  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.already button:hover { text-decoration-color: var(--fg); }
-.already em { font-style: normal; color: var(--muted); font-weight: 400; margin-left: var(--s1); }
+.already { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.already p { font-size: var(--t-sm); color: var(--muted); }
+.already-list { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.already button { display: inline-flex; gap: var(--s2); align-items: baseline; background: var(--key); color: var(--fg);
+                  border: 1px solid var(--line); border-bottom: 3px solid var(--key-edge); border-radius: 8px;
+                  padding: var(--s2) var(--s3); font-size: var(--t-sm); font-weight: 700; }
+.already button:hover { border-color: var(--accent); }
+.already em { font-style: normal; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.textlink { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent);
+            text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .small { font-size: var(--t-sm); line-height: 1.45; color: var(--muted); }
 
 .who { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: baseline; }
@@ -778,10 +783,11 @@ function renderVerdict(state, name, why) {
 }
 function renderKnown() {
   const el = $("known"); if (!el) return;
-  const ready = readyPeople().map(p => escapeHtml(p.name));
+  const ready = readyPeople().map(p => moreLink(p.name, escapeHtml(p.name)));
   if (!ready.length) { el.innerHTML = `Nobody has finished adding themselves yet. <a href="#add">Be the first</a>.`; return; }
   const list = ready.length <= 8 ? ready.join(", ") : ready.slice(0, 8).join(", ") + ` and ${ready.length - 8} more`;
-  el.innerHTML = `The page knows ${ready.length === 1 ? "1 person" : ready.length + " people"}: ${list}. Not on the list? <a href="#add">Add yourself</a>.`;
+  el.innerHTML = `The page knows ${ready.length === 1 ? "1 person" : ready.length + " people"}: ${list}. ` +
+    `Click your name to add more typings, or <a href="#add">add yourself</a>.`;
 }
 function sigmaSeconds() { return parseFloat($("sigma").value) / 1000; }
 // score one typing in a round; replay = true plays it back first and shows the result when it ends
@@ -813,9 +819,9 @@ function scoreAttempt(xRaw, typist, replay = false) {
     const { winner, votes } = decideRound(attempts);
     const n = readyPeople().length;
     if (winner) renderVerdict("yes", winner, `${votes[winner]} of ${ROUND} typings matched ${escapeHtml(winner)}'s rhythm.` +
-      (typist === "you" ? ` Not ${escapeHtml(winner)}? Then you type a lot like them.` : ""));
+      (typist === "you" ? ` If that's you, ${moreLink(winner, "add more typings")} to sharpen it. If not, <a href="#add">add yourself</a>.` : ""));
     else renderVerdict("no", "Not sure who this is", `None of the ${n === 1 ? "person" : n + " people"} on this page matched at least 2 of the 3 typings.` +
-      (typist === "you" ? ` <a href="#add">Add yourself</a> and it will learn your rhythm.` : ""));
+      (typist === "you" ? ` <a href="#add">Add yourself</a>, or if you're already on the page, add more typings to your name.` : ""));
   };
   if (dur) setTimeout(show, dur + 120); else show();
   return dur;
@@ -826,14 +832,23 @@ function scoreAttempt(xRaw, typist, replay = false) {
 // ======================================================================
 function renderPeople() {
   const el = $("already"); if (!el) return;
-  const list = people.map((p, i) => ({ p, i })).filter(o => o.p.enroll.length);
-  el.innerHTML = list.length
-    ? `<span>Already here, tap to continue:</span>` + list.map(o =>
-        `<button type="button" data-i="${o.i}">${escapeHtml(o.p.name)} <em>${o.p.enroll.length}</em></button>`).join("")
-    : "";
-  for (const b of el.querySelectorAll("button")) b.onclick = () => startEnroll(+b.dataset.i);
+  const list = people.filter(p => p.enroll.length);
+  el.hidden = !list.length;
+  el.innerHTML = `<p>Already started? Pick your name to add more typings.</p><div class="already-list">` +
+    list.map(p => `<button type="button" data-enroll="${escapeHtml(p.name)}">${escapeHtml(p.name)}` +
+                  `<em>${p.enroll.length} typing${p.enroll.length === 1 ? "" : "s"}</em></button>`).join("") + `</div>`;
   renderKnown();
 }
+// a link or button that continues adding typings to a person, found by name when clicked
+function moreLink(name, label) {
+  return `<button type="button" class="textlink" data-enroll="${escapeHtml(name)}">${label}</button>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-enroll]");
+  if (!b) return;
+  const i = people.findIndex(p => p.name.toLowerCase() === b.dataset.enroll.toLowerCase());
+  if (i >= 0) startEnroll(i);
+});
 function startEnroll(i) {
   active = i; round = []; current = [];
   $("whoName").textContent = people[i].name;
