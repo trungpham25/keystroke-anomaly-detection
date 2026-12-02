@@ -484,7 +484,7 @@ const $ = id => document.getElementById(id);
 // are sent to the Apps Script web app. Leave SCRIPT_URL empty to keep everything in this browser.
 const SHEET_ID = "1sysFP76ktiHqGUuq8sUZWeYK3jZQl63RbcIDzm6pB58";
 const SHEET_TAB = "typings";
-const SCRIPT_URL = "";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzaVKdDpWGMMEeXWLMuLByO_dnFlj7h3K4ftz4nvS_eqp_JD2kHEIwMcRXEATRdWgPf/exec";
 const PENDING_KEY = "keystroke-lab-pending", CACHE_KEY = "keystroke-lab-sheet";
 const shared = { on: !!(SHEET_ID && SCRIPT_URL), people: null, at: null, busy: false, error: "" };
 let pending = [];          // [{name, x}] typed here, not yet in the sheet

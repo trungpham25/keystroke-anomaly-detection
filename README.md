@@ -209,8 +209,12 @@ verdict, the rhythm chart and the distances; the **Setup** button (bottom right)
 the people list, export and import, the settings and the session log.
 
 The math is the same as in `src/methods.py`, written in JavaScript (checked against the Python code
-to 10⁻¹³). Profiles are kept in the browser and can be exported; profiles listed in
-`demo/builtin_profile.js` load automatically. On CMU data, with two people enrolled (100 typings
+to 10⁻¹³). Everyone who opens the page shares one list of enrolled people: new typings are sent to a
+Google Sheet by a small Apps Script (`demo/sheet_script.gs`), and the page reads the sheet back as CSV.
+Each row is one typing: time, name and the 21 timings in seconds. Only the sheet's owner can delete rows.
+Typings that cannot be sent yet are kept in the browser and sent later; with `SCRIPT_URL` empty the page
+keeps everything in the browser. Profiles can also be exported, and profiles listed in
+`demo/builtin_profile.js` load automatically when no shared list is used. On CMU data, with two people enrolled (100 typings
 each, α = 0.20, best of 3), the enrolled people were named correctly in 40/40 and 33/40 rounds and
 91% of rounds by other, practiced CMU typists were rejected.
 
