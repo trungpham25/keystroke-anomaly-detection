@@ -485,6 +485,16 @@ const STORE = "keystroke-lab-v2";
 // can be matched after 15 typings (see demo/evaluate_demo.py).
 const SHRINK_K = 20, TAU_CAP = 120;
 const MIN_TYPINGS = 15, RECOMMENDED = 30;
+// A typing with a pause this long between keys, or a key held this long, was interrupted (someone
+// stopped midway and came back), so it is not counted. Only 0.2% of CMU typings have a gap over 3 s.
+const MAX_GAP_S = 3, MAX_HOLD_S = 1.5;
+function interruption(x) {
+  const labels = [...PHRASE, "Enter"].map(c => c === "R" ? "Shift+R" : c);
+  for (let k = 0; k < K - 1; k++) if (x[K + k] > MAX_GAP_S)
+    return `You paused ${x[K + k].toFixed(1)} s between "${labels[k]}" and "${labels[k + 1]}"`;
+  for (let k = 0; k < K; k++) if (x[k] > MAX_HOLD_S) return `"${labels[k]}" was held down for ${x[k].toFixed(1)} s`;
+  return "";
+}
 let people = [];          // [{name, enroll: [raw feature vectors]}]
 let active = 0;           // index of the person being enrolled / selected
 let mode = "test";
@@ -543,6 +553,7 @@ function peopleFromRows(rows) {
     if (r.length < 3) continue;
     const name = r[1].trim(), x = r[2].split(",").map(Number);
     if (!name || x.length !== P || !x.every(Number.isFinite)) continue;   // also skips the header row
+    if (interruption(x)) continue;                                        // interrupted typings never count
     const key = name.toLowerCase();
     if (!by.has(key)) by.set(key, { name, enroll: [] });
     by.get(key).enroll.push(x);
@@ -945,6 +956,8 @@ function finishTyping() {
   }
   if (keys.some(k => k.up === null)) { nope(); msg("A key was still held down when you pressed Enter. Not counted, try again.", "bad"); return; }
   const x = featuresFromKeys(keys);
+  const why = interruption(x);
+  if (why) { nope(); msg(`${why}, so this typing was not counted. Type the password in one go.`, "bad"); return; }
   if (mode === "enroll") {
     people[active].enroll.push(x);
     if (shared.on) { pending.push({ name: people[active].name, x }); people[active].local = (people[active].local || 0) + 1; scheduleFlush(); renderSync(); }
