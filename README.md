@@ -197,16 +197,15 @@ truth is known, and the real data compared with library results.
 
 Try it online: <https://trungpham25.github.io/keystroke-anomaly-detection/demo/typing_demo.html>
 
-`demo/typing_demo.html` runs in any browser, offline (double-click it). Each enrolled person types
-`.tie5Roanl` about 100 times; the page fits one N(μ̂, Σ̂) per person. Anyone can then type the
-password: every typing is scored against every person (d² against that person's calibrated
-threshold), and a round of 3 typings is decided by majority, so the page answers with a name or
-"Unknown". Each attempt is drawn key by key in milliseconds while it is typed, then compared with the
-closest person's average rhythm; CMU attempts are played back at the speed they were typed. A slider adds timing noise to show the jitter defense, and two buttons run real attempts by
-the 51 CMU subjects (`demo/cmu_strangers.js`, made by `python demo/build_demo_data.py`), who should
-all come out as Unknown. The page opens in an audience view that shows only the typing box, the
-verdict, the rhythm chart and the distances; the **Setup** button (bottom right) shows enrollment,
-the people list, export and import, the settings and the session log.
+`demo/typing_demo.html` runs in any browser on a computer with a keyboard. It has two pages. **Try it**: type
+`.tie5Roanl` three times; every typing is scored against every person on the page (d² against that
+person's calibrated threshold), and the majority of the three decides, so the page answers with a name
+or "Not sure who this is". Each typing is drawn key by key while it is typed and then compared with the
+closest person's usual rhythm. A button plays back real typings by the 51 CMU subjects
+(`demo/cmu_strangers.js`, made by `python demo/build_demo_data.py`) at the speed they were typed, and a
+slider adds timing noise to show the jitter defense. **Add yourself**: pick a name and type the password
+15 times (30 recommended); each typing is added as one row of a "fingerprint" whose columns line up as
+the rhythm becomes consistent.
 
 The math is the same as in `src/methods.py`, written in JavaScript (checked against the Python code
 to 10⁻¹³). Everyone who opens the page shares one list of enrolled people: new typings are sent to a
