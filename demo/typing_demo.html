@@ -471,6 +471,9 @@ const PHRASE = ".tie5Roanl";
 const K = PHRASE.length + 1, P = 2 * K - 1;               // 11 keys with Enter, 21 features
 const STORE = "keystroke-lab-v2";
 const RECOMMENDED = 5 * P;                                 // about 100 typings
+// with fewer typings the covariance is nearly singular, the calibrated threshold explodes and that
+// person matches almost anyone (CMU check: 23 typings each, only 4% of strangers rejected; 50 typings, 70%)
+const MIN_TYPINGS = 50;
 let people = [];          // [{name, enroll: [raw feature vectors]}]
 let active = 0;           // index of the person being enrolled / selected
 let mode = "test";
@@ -623,7 +626,7 @@ function loadPeople() {
 // ======================================================================
 function fitPerson(person) {
   const n = person.enroll.length, logH = $("logH").checked;
-  if (n < P + 2) return { ok: false, n, why: `${P + 2 - n} more typings needed` };
+  if (n < MIN_TYPINGS) return { ok: false, n, why: `${MIN_TYPINGS - n} more typings needed` };
   const X = person.enroll.map(x => transform(x, K, logH));
   const m = mean(X);
   let L;
@@ -646,7 +649,7 @@ function refit() {
   renderPeople();
   const ready = models.filter(m => m.ok);
   if (!ready.length) {
-    $("thrInfo").textContent = `Each person needs at least ${P + 2} typings before the page can recognise them ` +
+    $("thrInfo").textContent = `Each person needs at least ${MIN_TYPINGS} typings before the page can recognize them ` +
       `(about ${RECOMMENDED} for reliable results).`;
     return;
   }
@@ -866,7 +869,7 @@ function sigmaSeconds() { return parseFloat($("sigma").value) / 1000; }
 // replay = true plays the attempt back first and shows the result when the replay ends;
 // returns the replay length in ms (0 when the result is shown at once)
 function scoreAttempt(xRaw, typist, replay = false) {
-  if (!models.some(m => m.ok)) { msg("Enroll someone first: switch to Enroll a person.", "bad"); return 0; }
+  if (!models.some(m => m.ok)) { msg(`Nobody has ${MIN_TYPINGS} typings yet. Enroll someone first (Setup, then Enroll a person).`, "bad"); return 0; }
   const sigma = sigmaSeconds();
   const xUsed = jitterFeatures(xRaw, sigma, K);
   const res = identify(xUsed);
