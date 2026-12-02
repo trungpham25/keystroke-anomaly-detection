@@ -71,16 +71,15 @@ only $0.31$ at 300 ms, more than the average time between key presses.
 % =====================================================================
 \textbf{Problem.} A web page can timestamp every key event with a few lines of JavaScript. The
 resulting rhythm (how long each key is held and how long the typist waits before the next key)
-is personal. Banks and login systems use it as a second factor against stolen passwords
-(behavioral biometrics). The same signal can also be used against people: it can link anonymous
-accounts or track a person across websites without their knowledge. Both sides need a precise
-answer to two questions: how well does the rhythm identify a person, and what does it take to
-hide it?
+is personal, so it can serve as a second factor against stolen passwords (behavioral
+biometrics). The same signal can also be used against people: it can link anonymous accounts or
+track a person across websites without their knowledge. This raises two questions: how well does
+the rhythm identify a person, and what does it take to hide it?
 
 \textbf{Approach.} For one person we fit a multivariate normal distribution $\mathcal N(\mu,\Sigma)$
 to the timing vectors of their attempts. A new attempt $x$ is scored with the squared Mahalanobis
-distance $d^2(x)=(x-\mu)\T\Sigma^{-1}(x-\mu)$ and flagged as an impostor when $d^2(x)>\tau$. The
-method is short, but every step is linear algebra or probability: covariance matrices, rank and
+distance $d^2(x)=(x-\mu)\T\Sigma^{-1}(x-\mu)$ and flagged as an impostor when $d^2(x)>\tau$. Each
+step uses linear algebra or probability: covariance matrices, rank and
 null spaces, the spectral theorem, the Cholesky factorization, quadratic forms and the $\chi^2$
 distribution.
 
@@ -109,8 +108,8 @@ unchanged by invertible linear maps of the features, which explains two facts ab
 \textbf{Keystroke dynamics.} Using typing rhythm to verify identity goes back decades;
 Monrose and Rubin~\cite{monrose} studied it as a biometric for authentication. Song, Wagner and
 Tian~\cite{song} showed the privacy side: the timing of keystrokes sent over SSH leaks information
-about what is typed. Our project sits between the two: we measure how identifying the rhythm is,
-and then how much noise removes that information.
+about what is typed. We measure how identifying the rhythm is, and then how much noise removes
+that information.
 
 \textbf{The benchmark.} Killourhy and Maxion~\cite{km09} collected the dataset we use and
 compared 14 anomaly detectors on it with one fixed protocol, so that results are comparable.
@@ -202,7 +201,7 @@ $\delta$ & mean difference between an impostor and the genuine typist & $\R^p$\\
 \end{table}
 
 \subsection{Model and main results}
-For one typist, the attempts $x_1,\dots,x_n$ are modelled as independent draws from
+For one typist, the attempts $x_1,\dots,x_n$ are modeled as independent draws from
 $\mathcal N(\mu,\Sigma)$. The results below are proved in Appendix~\ref{app:proofs}; each states the
 rule it relies on.
 
@@ -216,9 +215,9 @@ rule it relies on.
 \item \textbf{Theorem~4 (whitening).} $\Sigma^{-1/2}=Q\Lambda^{-1/2}Q\T$ rotates the data to the
   eigenvector axes, rescales each axis by $1/\sqrt{\lambda_i}$ and rotates back, turning the ellipsoid
   $\{d^2\le c\}$ into a ball.
-\item \textbf{Theorem~5.} With $\tau=F_p^{-1}(1-\alpha)$ the false-alarm rate is exactly $\alpha$. With
-  estimated $\hmu,\hSigma$ it is larger and tends to $\alpha$ as $n\to\infty$ (Hotelling's $T^2$). For an
-  impostor with mean shift $\delta$, $d^2$ is non-central $\chi^2_p$ with non-centrality
+\item \textbf{Theorem~5.} (a) With $\tau=F_p^{-1}(1-\alpha)$ the false-alarm rate is exactly $\alpha$.
+  (b) With estimated $\hmu,\hSigma$ it is larger and tends to $\alpha$ as $n\to\infty$ (Hotelling's $T^2$).
+  (c) For an impostor with mean shift $\delta$, $d^2$ is non-central $\chi^2_p$ with non-centrality
   $\delta\T\Sigma^{-1}\delta$.
 \item \textbf{Proposition~1 (rank).} $v\T\hSigma v=\frac1n\norm{X_cv}^2$, so $\hSigma$ is PSD, and it is
   singular exactly when the columns of $X_c$ are dependent. With all 31 features,
@@ -230,9 +229,9 @@ rule it relies on.
 \end{itemize}
 
 \subsection{The timing-jitter defense}
-Each attempt has $2K=22$ key events $t=(p_1,\dots,p_{K},r_1,\dots,r_{K})$ (press and release times,
-$K=11$ keys including Enter), and every feature is a difference of two event times:
-$\text{H}_k=r_k-p_k$ and $\text{UD}_k=p_{k+1}-r_k$. So $x=At$ for a fixed $21\times22$ matrix $A$
+Each attempt has $2K=22$ key events $t=(t^{\downarrow}_1,\dots,t^{\downarrow}_K,t^{\uparrow}_1,\dots,t^{\uparrow}_K)$
+(press and release times, $K=11$ keys including Enter), and every feature is a difference of two event
+times: $\text{H}_k=t^{\uparrow}_k-t^{\downarrow}_k$ and $\text{UD}_k=t^{\downarrow}_{k+1}-t^{\uparrow}_k$. So $x=At$ for a fixed $21\times22$ matrix $A$
 whose rows each contain one $+1$ and one $-1$. In particular $A\one=0$: shifting every event by the
 same amount changes nothing. A defense adds independent noise $e$ to every event, so the scored
 features become $\tilde x=x+Ae$.
@@ -276,12 +275,12 @@ an impostor never increases as the noise grows, even for an attacker who refits 
 Training costs $O(np^2+p^3)$, which is about $9\times10^4$ operations for $n=200$, $p=21$; each new
 attempt costs $O(p^2)$. For the EER we sweep $\tau$ over all observed scores and find where the
 false-alarm rate (genuine attempts flagged) equals the miss rate (impostor attempts accepted),
-interpolating linearly between neighbouring thresholds (\code{my\_eer}).
+interpolating linearly between neighboring thresholds (\code{my\_eer}).
 
 \subsection{Connection to course concepts}
 \begin{itemize}[nosep,leftmargin=*]
 \item \textbf{Covariance matrices and quadratic forms:} $\hSigma$ is symmetric PSD (Proposition~1);
-  $d^2$ and the portfolio-style expression $\delta\T S^{-1}\delta$ are quadratic forms.
+  $d^2$ and the separation $\delta\T S^{-1}\delta$ are quadratic forms.
 \item \textbf{Rank, null space, rank-nullity:} $\text{DD}=\text{H}+\text{UD}$ gives a 10-dimensional
   null space and rank 21; $A\one=0$ explains why only the spread of the noise matters.
 \item \textbf{Spectral theorem and change of basis:} whitening (Theorem~4) and the proof that
@@ -322,7 +321,8 @@ Parameter & Value & How it was chosen\\
 Features & 21: H and UD & DD $=$ H $+$ UD is exactly dependent; by Proposition~3 H $+$ DD gives the same $d^2$\\
 Hold-time transform & raw, and $\log$ & log reduces skewness (Section~\ref{sec:data}); UD cannot be logged\\
 Training / test split & repetitions 1--200 / 201--400 & benchmark protocol~\cite{km09}: sessions 1--4 against 5--8\\
-Impostor attempts & first 5 of each other subject (250) & benchmark protocol~\cite{km09}\\
+Impostor attempts & first 5 of each other subject (250) & benchmark protocol~\cite{km09}; used for RQ1 and RQ3\\
+ & first 50 of each other subject (2,500) & more impostor attempts for the rates in RQ2\\
 $\alpha$ & 0.01 and 0.05 & common levels; 0.01 is the main one\\
 Simulation & $p=5$, $n=5000$, $n\in\{50,\dots,5000\}$ & set by the course handout; 200 runs per $n$\\
 Random seed & 0 & \code{np.random.default\_rng(0)} everywhere, so results repeat exactly\\
@@ -346,7 +346,7 @@ Every from-scratch function is checked three ways (full table in Appendix~\ref{a
   (theory $-\tfrac12$, Figure~\ref{fig:errn}); the false-alarm rate is $0.0102$ against $\alpha=0.01$
   (within $\pm0.0042$, three standard errors).
 \item \textbf{Libraries and a published result.} $\hSigma$, $L$, $\hSigma^{-1}$, $d^2$, $\tau$ and the condition
-  number agree with NumPy and SciPy to $10^{-13}$ or better (relative). On the benchmark, our EERs equal
+  number agree with NumPy and SciPy within a relative difference of $1.4\times10^{-13}$ (24 checks). On the benchmark, our EERs equal
   the published ones to four decimals (Table~\ref{tab:rq1}).
 \end{enumerate}
 
@@ -432,7 +432,8 @@ Real, subject s002 & raw / log & 0.340 / 0.350 & 0.390 / 0.405\\
 
 \textbf{The guarantee holds on normal data and fails on real typing} (Table~\ref{tab:rq2}). On simulated
 normal data the rate is $0.0102$; on real typing it is $0.145$ to $0.173$, more than ten times $\alpha$.
-The detector still catches 86--87\% of impostors at $\alpha=0.01$ (Iteration 3 protocol). The
+The detector still catches 86--87\% of impostors at $\alpha=0.01$ (2,500 impostor attempts per
+subject, Table~\ref{tab:params}). The
 assumption checks (subject s002 with log hold times; the raw features behave the same way) show why:
 
 \begin{itemize}[leftmargin=*,nosep]
@@ -443,8 +444,8 @@ assumption checks (subject s002 with log hold times; the raw features behave the
   (Figure~\ref{fig:skew}). The same check on simulated data passes (Figure~\ref{fig:simqq}), and
   simulated heavy-tailed data reproduce the failure ($0.053$ instead of $0.01$).
 \item \textbf{A5 (stable typing) fails.} For s002 the false-alarm rate in test sessions 5 to 8 is
-  $0.18$, $0.08$, $0.14$ and $1.00$: in session 8 every hold time is 3 to 4 standard deviations longer
-  than in training.
+  $0.18$, $0.08$, $0.14$ and $1.00$: in session 8 all 11 hold times are longer than in training, on
+  average by 1.6 to 3.0 training standard deviations (log scale).
 \item \textbf{A1 (independence) fails mildly.} Consecutive attempts are correlated (lag-1
   autocorrelation of the features: median $0.24$, above the $3/\sqrt n=0.21$ band), and the first session
   is slower (mean $d^2$ $31.0$ against $16$ to $20$ in sessions 2 to 4): the typist is still learning.
@@ -476,7 +477,8 @@ logged.}\label{fig:skew}
 
 So the ranking of attempts by $d^2$ is useful (RQ1), but the number $\chi^2_{p,1-\alpha}$ is not a
 reliable threshold on real typing. In practice the threshold should be calibrated on held-out genuine
-attempts, as our live demo does (Section~\ref{sec:conclusion}).
+attempts. Our live demo (\code{demo/typing\_demo.html}) does this: it sets each person's threshold to the
+$(1-\alpha)$ quantile of their leave-one-out distances, computed from their own enrollment attempts.
 
 \subsection{RQ3: how much noise hides a typist?}\label{sec:rq3}
 The event matrix reproduces the features exactly ($\max|At-x|=4.6\times10^{-15}$ over all 20,400 attempts),
@@ -510,21 +512,21 @@ largest relative gap between prediction and observation for any subject and nois
 (20 noise draws each).}\label{tab:rq3}
 \end{table}
 
-\textbf{The formula is exact.} The observed mean distance follows
-$\text{clean}+\sigma^2\tr(\hSigma^{-1}AA\T)$ within $2.8\%$ for every subject and noise level, which is the
-Monte Carlo error of 20 draws. For s002, $\tr(\hSigma^{-1}AA\T)=2.1\times10^5\,\text{s}^{-2}$, so 10 ms of noise
+\textbf{The formula matches the experiment.} The observed mean distance follows
+$\text{clean}+\sigma^2\tr(\hSigma^{-1}AA\T)$ within $2.8\%$ for every subject and noise level, consistent with
+the Monte Carlo error of 20 draws. For s002, $\tr(\hSigma^{-1}AA\T)=2.1\times10^5\,\text{s}^{-2}$, so 10 ms of noise
 adds $21$ to $d^2$, about the size of the whole $\chi^2_{21}$ mean.
 
 \textbf{Against a fixed model, small noise is enough.} With $\sigma=10$ ms, fewer than half of the typist's
 attempts are still accepted; with $\sigma=20$ ms, only $8.8\%$. The noise is small next to the
-average time between key presses (249 ms), so a typist can stop a stored profile from recognising them
+average time between key presses (249 ms), so a typist can stop a stored profile from recognizing them
 at little cost.
 
 \textbf{Against an attacker who refits, noise is not enough.} The separation shrinks as
 Proposition~\ref{prop:sep} predicts (to $0.108$ of its original value at 300 ms), but the EER rises only to
 $0.31$ at $\sigma=300$ ms, still far from $0.5$ (guessing). 300 ms is more than the average gap between key
-presses, so typing would become visibly slow. Isotropic noise mostly adds variance in directions the
-attacker can learn to ignore.
+presses, so typing would become visibly slow. The separation shrinks but never reaches zero, and what
+remains keeps the impostors apart from the typist.
 
 % =====================================================================
 \section{Limitations and Sensitivity}\label{sec:limits}
@@ -641,10 +643,10 @@ trace],
 \ell=-\tfrac{np}2\log2\pi-\tfrac n2\big[\log|\Sigma|+\tr(\Sigma^{-1}\hSigma)\big]-\tfrac n2(\bar x-\mu)\T\Sigma^{-1}(\bar x-\mu).
 \]
 The last term is $\le0$ with equality iff $\mu=\bar x$, because $\Sigma^{-1}$ is PD (Theorem~2), so $\hmu=\bar x$. If
-$\hSigma$ is PD, put $A=\hSigma^{-1/2}\Sigma\hSigma^{-1/2}$ (PD, eigenvalues $a_i>0$). Then
+$\hSigma$ is PD, put $B=\hSigma^{-1/2}\Sigma\hSigma^{-1/2}$ (PD, eigenvalues $a_i>0$). Then
 $\log|\Sigma|+\tr(\Sigma^{-1}\hSigma)=\log|\hSigma|+\sum_i(\log a_i+1/a_i)$ [$\det(BC)=\det B\det C$, cyclic trace]. Since
 $h(a)=\log a+1/a$ has $h'(a)=(a-1)/a^2$, its unique minimum on $(0,\infty)$ is at $a=1$ [first-derivative test], so the
-maximum is at $A=I$, i.e.\ $\Sigma=\hSigma$. If $\hSigma$ is singular with eigenvalues $\lambda_i\ge0$, take
+maximum is at $B=I$, i.e.\ $\Sigma=\hSigma$. If $\hSigma$ is singular with eigenvalues $\lambda_i\ge0$, take
 $\Sigma_\varepsilon=\hSigma+\varepsilon I$: the term $-\frac n2\log(0+\varepsilon)\to+\infty$ as $\varepsilon\to0$ while the
 other terms stay bounded, so $\ell$ has no maximum. $\square$
 
@@ -742,7 +744,7 @@ Simulation ($n=5000$) & $L$, $d^2$, $\hSigma^{-1}$ & NumPy & $\le7.1\times10^{-1
 Simulation ($n=5000$) & $\tau$, $\kappa$ & SciPy, NumPy & rel.\ $\le1.4\times10^{-13}$ & yes\\
 Simulation, stress A ($t$) & false-alarm rate & $\alpha=0.01$ & $0.053$, fails as expected & yes\\
 Simulation, stress B (copy) & Cholesky & & stops: $\hSigma$ singular & yes\\
-Real data & $\hSigma$, $L$, $\hSigma^{-1}$, $d^2$, $\kappa$ & NumPy & rel.\ $\le6.4\times10^{-16}$ & yes\\
+Real data & $\hSigma$, $L$, $\hSigma^{-1}$, $d^2$, $\kappa$ & NumPy & rel.\ $\le1.9\times10^{-14}$ & yes\\
 Real data & $\tau$ ($p=21$) & SciPy & $1.5\times10^{-12}$ & yes\\
 Real data & EER, 4 detectors & published~\cite{km09} & $0.0000$ & yes\\
 Real data & $d^2$, H $+$ DD and pinv & H $+$ UD & rel.\ $\le2.0\times10^{-14}$ & yes\\
