@@ -283,8 +283,10 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-soft); max-width:
           <button id="exportBtn">Export profiles</button>
           <button id="importBtn">Import profile</button>
           <input type="file" id="importFile" accept="application/json" hidden>
+          <button id="syncBtn">Refresh shared list</button>
         </div>
-        <p class="note">Profiles are kept in this browser. Export them to move them to another computer, or put them in
+        <p class="note" id="syncInfo" role="status"></p>
+        <p class="note" id="storeNote">Profiles are kept in this browser. Export them to move them to another computer, or put them in
           <code>builtin_profile.js</code> so the page starts trained.</p>
       </section>
 
@@ -478,11 +480,132 @@ let history = [];
 let models = [];          // fitted models, parallel to people
 const $ = id => document.getElementById(id);
 
+// Shared enrollment in a Google Sheet (see sheet_script.gs). The sheet is read as CSV; new typings
+// are sent to the Apps Script web app. Leave SCRIPT_URL empty to keep everything in this browser.
+const SHEET_ID = "1sysFP76ktiHqGUuq8sUZWeYK3jZQl63RbcIDzm6pB58";
+const SHEET_TAB = "typings";
+const SCRIPT_URL = "";
+const PENDING_KEY = "keystroke-lab-pending", CACHE_KEY = "keystroke-lab-sheet";
+const shared = { on: !!(SHEET_ID && SCRIPT_URL), people: null, at: null, busy: false, error: "" };
+let pending = [];          // [{name, x}] typed here, not yet in the sheet
+
 function save() {
+  if (shared.on) { try { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); } catch (e) {} return; }
   try { localStorage.setItem(STORE, JSON.stringify({ phrase: PHRASE, people })); } catch (e) {}
+}
+// people = everyone in the sheet plus the typings made here that are still waiting to upload
+function mergeShared() {
+  const keep = people[active] && people[active].name;
+  const byName = new Map();
+  const add = (name, x, local) => {
+    const key = name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, { name, enroll: [], local: 0 });
+    const p = byName.get(key); p.enroll.push(x); if (local) p.local++;
+  };
+  for (const p of shared.people || []) for (const x of p.enroll) add(p.name, x, false);
+  for (const t of pending) add(t.name, t.x, true);
+  for (const p of people) if (!byName.has(p.name.toLowerCase()) && !p.enroll.length) byName.set(p.name.toLowerCase(), p);
+  people = [...byName.values()];
+  if (!people.length) people = [{ name: "Trung", enroll: [], local: 0 }];
+  const i = keep ? people.findIndex(p => p.name.toLowerCase() === keep.toLowerCase()) : -1;
+  active = i >= 0 ? i : Math.min(active, people.length - 1);
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function peopleFromRows(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    if (r.length < 3) continue;
+    const name = r[1].trim(), x = r[2].split(",").map(Number);
+    if (!name || x.length !== P || !x.every(Number.isFinite)) continue;   // also skips the header row
+    const key = name.toLowerCase();
+    if (!by.has(key)) by.set(key, { name, enroll: [] });
+    by.get(key).enroll.push(x);
+  }
+  return [...by.values()];
+}
+async function loadShared(quiet = false) {
+  if (!shared.on || shared.busy) return;
+  shared.busy = true; renderSync();
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&headers=1` +
+                `&sheet=${encodeURIComponent(SHEET_TAB)}&_=${Date.now()}`;
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const text = await r.text();
+    shared.people = /^\s*</.test(text) ? [] : peopleFromRows(parseCsv(text));
+    shared.at = new Date(); shared.error = "";
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: shared.at.toISOString(), people: shared.people })); } catch (e) {}
+  } catch (e) {
+    shared.error = "Could not reach the shared sheet; using the last copy saved in this browser.";
+  }
+  shared.busy = false;
+  mergeShared(); refit(); renderSync();
+  if (!quiet && shared.error) msg(shared.error, "bad");
+}
+let flushTimer = 0;
+function scheduleFlush(ms = 2500) { clearTimeout(flushTimer); flushTimer = setTimeout(flushPending, ms); }
+async function flushPending(keepalive = false) {
+  if (!shared.on || !pending.length || shared.sending) return;
+  shared.sending = true;
+  try {
+    while (pending.length) {
+      const name = pending[0].name;
+      const batch = pending.filter(t => t.name === name).slice(0, 25);
+      const r = await fetch(SCRIPT_URL, { method: "POST", keepalive,
+        body: JSON.stringify({ phrase: PHRASE, name, rows: batch.map(t => t.x) }) });
+      const res = await r.json();
+      if (!res.ok) throw new Error(res.error || "refused");
+      pending = pending.filter(t => !batch.includes(t));
+      shared.people = shared.people || [];
+      let p = shared.people.find(q => q.name.toLowerCase() === name.toLowerCase());
+      if (!p) { p = { name, enroll: [] }; shared.people.push(p); }
+      p.enroll.push(...batch.map(t => t.x));
+      save();
+    }
+    shared.error = "";
+  } catch (e) {
+    shared.error = `Could not upload to the shared sheet (${e.message}); the typings are kept here and sent later.`;
+    scheduleFlush(20000);
+  }
+  shared.sending = false;
+  mergeShared(); renderPeople(); renderSync();
+}
+function renderSync() {
+  const el = $("syncInfo"); if (!el) return;
+  $("syncBtn").hidden = !shared.on;
+  if (!shared.on) { el.textContent = ""; return; }
+  $("storeNote").textContent = "Everyone who opens this page shares one list: new typings are added to the shared " +
+    "Google Sheet, and only the sheet's owner can delete them there.";
+  const n = (shared.people || []).length, t = (shared.people || []).reduce((s, p) => s + p.enroll.length, 0);
+  const when = shared.at ? `, updated ${shared.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+  el.textContent = shared.busy ? "Loading the shared list..." :
+    `Shared list: ${n} ${n === 1 ? "person" : "people"}, ${t} typings${when}.` +
+    (pending.length ? ` ${pending.length} typing${pending.length > 1 ? "s" : ""} waiting to upload.` : "") +
+    (shared.error ? " " + shared.error : "");
 }
 function loadPeople() {
   people = [];
+  if (shared.on) {
+    try { pending = (JSON.parse(localStorage.getItem(PENDING_KEY) || "[]") || []).filter(t => t && t.name && Array.isArray(t.x)); } catch (e) {}
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (c && Array.isArray(c.people)) { shared.people = c.people; shared.at = new Date(c.at); }
+    } catch (e) {}
+    mergeShared();
+    return;
+  }
   try {
     const d = JSON.parse(localStorage.getItem(STORE) || "null");
     if (d && Array.isArray(d.people)) people = d.people.filter(p => p && p.name && Array.isArray(p.enroll));
@@ -810,6 +933,7 @@ function finishTyping() {
   const x = featuresFromKeys(keys);
   if (mode === "enroll") {
     people[active].enroll.push(x);
+    if (shared.on) { pending.push({ name: people[active].name, x }); people[active].local = (people[active].local || 0) + 1; scheduleFlush(); renderSync(); }
     save(); refit();
     renderTrace(x, models[active].ok ? models[active].rawMean : null, `${people[active].name}'s typing ${people[active].enroll.length}`);
     const n = people[active].enroll.length;
@@ -900,13 +1024,26 @@ $("modeEnroll").onclick = () => setMode("enroll");
 $("addPerson").onclick = () => {
   const name = $("newName").value.trim();
   if (!name) { msg("Write a name first.", "bad"); return; }
-  if (people.some(p => p.name.toLowerCase() === name.toLowerCase())) { msg(`${name} is already enrolled.`, "bad"); return; }
-  people.push({ name, enroll: [] }); active = people.length - 1; $("newName").value = "";
+  const old = people.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  if (old >= 0) {
+    if (!shared.on) { msg(`${name} is already enrolled.`, "bad"); return; }
+    active = old; $("newName").value = ""; renderPeople(); setMode("enroll");
+    msg(`${people[old].name} is already in the shared list; new typings are added to ${people[old].name}.`);
+    return;
+  }
+  people.push({ name, enroll: [], local: 0 }); active = people.length - 1; $("newName").value = "";
   save(); refit(); setMode("enroll");
 };
 $("undoBtn").onclick = () => {
-  if (!people[active].enroll.length) return;
-  people[active].enroll.pop(); save(); refit(); msg(`Removed ${people[active].name}'s last typing.`);
+  const p = people[active];
+  if (!p.enroll.length) return;
+  if (shared.on) {
+    const i = pending.map(t => t.name.toLowerCase()).lastIndexOf(p.name.toLowerCase());
+    if (i < 0) { msg(`${p.name}'s typings are already in the shared sheet; its owner can delete rows there.`, "bad"); return; }
+    pending.splice(i, 1);
+  }
+  p.enroll.pop(); if (p.local) p.local--;
+  save(); refit(); renderSync(); msg(`Removed ${p.name}'s last typing.`);
 };
 let deleteArmed = false;
 $("resetBtn").onclick = () => {
@@ -916,6 +1053,13 @@ $("resetBtn").onclick = () => {
     return;
   }
   deleteArmed = false; $("resetBtn").textContent = "Delete this person";
+  if (shared.on) {
+    const p = people[active];
+    if (p.enroll.length > (p.local || 0)) {
+      msg(`${p.name} is in the shared sheet; only its owner can delete the rows there.`, "bad"); return;
+    }
+    pending = pending.filter(t => t.name.toLowerCase() !== p.name.toLowerCase());
+  }
   const gone = people.splice(active, 1)[0];
   if (!people.length) people.push({ name: "Trung", enroll: [] });
   active = 0; save(); refit(); msg(`Deleted ${gone.name}.`);
@@ -937,11 +1081,16 @@ $("importFile").onchange = async e => {
     for (const p of d) {
       if (!p || !Array.isArray(p.enroll) || (p.phrase && p.phrase !== PHRASE)) continue;
       const name = p.name || `Person ${people.length + 1}`;
+      if (shared.on) {                       // shared list: imported typings are uploaded like new ones
+        for (const x of p.enroll) if (Array.isArray(x) && x.length === P) pending.push({ name, x });
+        added++; continue;
+      }
       const old = people.findIndex(q => q.name.toLowerCase() === name.toLowerCase());
       if (old >= 0) people[old].enroll = p.enroll; else people.push({ name, enroll: p.enroll });
       added++;
     }
-    people = people.filter(p => p.enroll.length || people.length === 1);
+    if (shared.on) { mergeShared(); scheduleFlush(100); renderSync(); }
+    else people = people.filter(p => p.enroll.length || people.length === 1);
     save(); refit();
     msg(added ? `Imported ${added} profile${added > 1 ? "s" : ""}.` : "No usable profile in that file.", added ? "good" : "bad");
   } catch (err) { msg("That file is not a profile exported from this page.", "bad"); }
@@ -974,10 +1123,17 @@ $("viewToggle").onclick = () => setView(document.body.classList.contains("audien
 let savedView = "audience";
 try { savedView = localStorage.getItem(VIEW_KEY) || "audience"; } catch (e) {}
 document.body.classList.toggle("audience", savedView !== "setup");
-loadPeople(); refit(); renderSlots(); renderHistory();
+loadPeople(); refit(); renderSlots(); renderHistory(); renderSync();
 if (window.CMU_STRANGERS) renderTrace(window.CMU_STRANGERS.attempts[0].x, null, "example: a CMU subject's typing, in ms");
 setMode("test");
 setView(savedView);
+if (shared.on) {
+  loadShared(true).then(() => { if (pending.length) scheduleFlush(500); });
+  $("syncBtn").onclick = () => loadShared();
+  // pick up other people's new typings when the page comes back into view, at most every 20 s
+  window.addEventListener("focus", () => { if (!shared.at || Date.now() - shared.at > 20000) loadShared(true); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && pending.length) flushPending(true); });
+}
 </script>
 </body>
 </html>
