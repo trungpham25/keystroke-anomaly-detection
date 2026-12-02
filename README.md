@@ -4,6 +4,9 @@ DS5020 (Intro Linear Algebra & Probability), Fall 2026, Final Project: Project 9
 
 **Team:** Nikhil Chaganti and Trung Pham
 
+**Live demo:** <https://trungpham25.github.io/keystroke-anomaly-detection/demo/typing_demo.html>
+(type the password three times and the page guesses who you are; needs a computer keyboard)
+
 Any website can record when each key is pressed and released. We model one person's typing
 rhythm as a multivariate normal distribution N(μ, Σ) and flag a new attempt as someone else
 when its squared Mahalanobis distance d² = (x − μ)ᵀ Σ⁻¹ (x − μ) is larger than a χ² threshold.
