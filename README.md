@@ -23,9 +23,22 @@ published results.
 
 | | Result |
 |---|---|
-| RQ1 | Mean equal-error rate 0.1101 over 51 subjects, the same as the published value (Killourhy and Maxion, 2009). With log hold times: 0.0996. Baselines reproduced exactly: scaled Manhattan 0.0962, Manhattan 0.1529, Euclidean 0.1706. |
-| RQ2 | No. At α = 0.01 the false-alarm rate is 0.0102 on simulated normal data, but 0.173 on real typing (0.145 with log hold times), averaged over the 51 subjects. Many features have heavy tails (11 of 21 for subject s002) and typing changes between sessions. |
+| RQ1 | Mean equal-error rate 0.1101 over 51 subjects, the same as the published value (Killourhy and Maxion, 2009). With log hold times: 0.0996. Baselines reproduced exactly: scaled Manhattan 0.0962, z-score outlier count 0.1022, Manhattan 0.1529, Euclidean 0.1706. |
+| RQ2 | No. At α = 0.01 the false-alarm rate is 0.0102 on simulated normal data, but 0.173 on real typing (0.145 with log hold times), averaged over the 51 subjects. Many features have heavy tails (11 of 21 for subject s002) and typing changes between sessions. A threshold taken from each typist's own leave-one-out distances keeps the promise (0.010 at the 99th percentile). |
 | RQ3 | Against a fixed model, noise with σ = 20 ms per key event hides the typist (9% of attempts still accepted). An attacker who refits on noisy typing still has an equal-error rate of only 0.31 at σ = 300 ms. |
+
+### Answers to the assigned report questions (Q1-Q5)
+
+These are Section 6 of the final report, produced by `run_questions.py`. Unless stated
+otherwise the detector uses log hold times and UD times, fitted on the owner's repetitions 1-200.
+
+| | Question | Result |
+|---|---|---|
+| Q1 | What is an anomaly, and which model? | An attempt typed by anyone other than the account owner. The owner's typing is modeled as N(μ, Σ); low density is the same as large d². The model ranks attempts well, but Mardia's kurtosis rejects normality for all 51 subjects (median 855 against 483 for normal data), so its probabilities are not calibrated. |
+| Q2 | How to choose the threshold? | Three rules compared on later sessions (reps 301-400): the χ² quantile flags 15.8% of genuine attempts; the best-F1 threshold on a labeled validation set (reps 201-300) gives F1 ≈ 0.89 but also flags about 1 in 7; the 99th / 95th percentile of the typist's leave-one-out d² gives false-alarm rates 0.010 / 0.047 and needs no impostor data. Recommended: the percentile rule. |
+| Q3 | Precision-recall instead of accuracy and ROC | At an impostor share of 1%, AUC is 0.95 but average precision is only 0.33; at recall 0.9 only 14% of alarms are impostors. The ROC curve is the same for every impostor share, so it hides this. The four best detectors have AUC 0.946-0.954 but AP 0.330-0.674. |
+| Q4 | Comparison with alternatives | At a false-alarm rate of 0.05, Mahalanobis catches 72.5% of impostor attempts, scaled Manhattan 82.1% and the z-score count 80.7%. Mahalanobis alone catches attempts with one extreme timing or an unusual combination (3.0%); scaled Manhattan alone catches several moderate deviations (12.5%); neither catches 15.0%, which are close to the owner in every timing. The z-score count has the best AP for rare impostors (0.674). |
+| Q5 | Updating online without absorbing impostors | Exponentially weighted updates (λ = 0.01) applied only to attempts below the median leave-one-out distance, with a scale correction for that selection. Updating with every attempt lets a persistent impostor in (detection falls to 0.089); the gated, corrected update keeps detection near the frozen model and follows real drift (s002's false alarms in session 8 fall from 0.48 to 0.14, against 0.10 with true labels). |
 
 ### Real typing at α = 0.01 and α = 0.05
 
@@ -74,15 +87,16 @@ and fall like 1/√n (log-log slopes −0.505 and −0.497, theory −0.5). With
 **RQ1 (`compare_paper.py`).** For each of the 51 subjects in turn: train on repetitions 1-200,
 score the genuine repetitions 201-400 and the 250 impostor attempts, and compute the
 equal-error rate (EER). Our Mahalanobis detector uses the 21 features H and UD (raw and with
-log H); the Euclidean, Manhattan and scaled Manhattan baselines use all 31 features, as in the
-paper. Two linear-algebra checks are printed too: Mahalanobis on H + DD gives the same d² as on
+log H); the Euclidean, Manhattan, scaled Manhattan and z-score outlier-count baselines use all
+31 features, as in the paper. Two linear-algebra checks are printed too: Mahalanobis on H + DD gives the same d² as on
 H + UD (the map between them is linear and invertible), and all 31 features with a
 pseudo-inverse give the same d² as the 21 features (differences 1.7e-15 and 2e-14).
 
 Result: the mean EER of our detector is 0.1101 (standard deviation 0.0645), identical to the
 published value, and 0.0996 with log H, which lowers the EER for 33 of the 51 subjects. The
-scaled Manhattan detector (0.0962) is still the best of the five; Manhattan (0.1529) and
-Euclidean (0.1706) are worse. Per subject, the Mahalanobis EER ranges from 0.010 (s036) to
+scaled Manhattan detector (0.0962) is still the best; the z-score outlier count (0.1022) is
+close, and Manhattan (0.1529) and Euclidean (0.1706) are worse. All four baselines equal the
+published means and standard deviations to four decimals. Per subject, the Mahalanobis EER ranges from 0.010 (s036) to
 0.284 (s032); for s002 it is 0.265 (see `docs/eer_by_subject.csv`).
 
 **RQ3 (`run_jitter.py`).** The defense delays every key press and release by independent noise
@@ -155,7 +169,7 @@ python src/run_all.py
 ```
 
 `run_all.py` downloads the dataset if it is missing and then runs the scripts below in the same
-order (7 steps), regenerating every number, table and figure (about 30 seconds). All parameters are in `src/config.py`; the random seed
+order (8 steps), regenerating every number, table and figure (under two minutes). All parameters are in `src/config.py`; the random seed
 is fixed, so the results are the same on every run. Quantities at rounding level (about
 1e-15, such as `max |cov(Z) − I|` or the pivot of the singular matrix) can differ in the last
 digits between machines and NumPy versions.
@@ -170,13 +184,14 @@ digits between machines and NumPy versions.
 | `run_real.py` | Real data: false-alarm and detection rates, library comparisons, assumption checks, normality and condition numbers: `docs/run_real_log.txt`, `docs/verification_real.csv`, `figures/it3_real_*.png` |
 | `compare_paper.py` | RQ1: our detector against baselines and the published EERs: `docs/compare_paper_log.txt`, `docs/eer_by_subject.csv`, `figures/final_eer_detectors.png`, `figures/final_roc_s002.png` |
 | `run_jitter.py` | RQ3: the timing-jitter defense: `docs/jitter_log.txt`, `docs/jitter_results.csv`, `figures/final_jitter.png` (three panels: prediction check, fixed model, refitting attacker) |
+| `run_questions.py` | Q1-Q5 (Section 6 of the final report): Mardia's test, threshold rules with precision, recall and F1 on a validation set, precision-recall curves and average precision at three impostor shares, AUC and detection at a fixed false-alarm rate for every detector, the catch/miss breakdown of Mahalanobis and scaled Manhattan, and the online-update study: `docs/questions_log.txt` and the figures behind report Figures 1, 2, 8 and 9 |
 
 Each script can also be run on its own from the repository root, for example
 `python src/run_real.py`. The three scripts that need no data (`small_example.py`,
 `check_simulation.py`, `simulation.py`) work offline; `simulation.py` skips its last section
 (a check on the real data) if the download fails.
-Following the course rules, the method uses NumPy only; `numpy.linalg` and `scipy.stats`
-are used only to check our results.
+Following the course rules, the method uses NumPy only; `numpy.linalg`, `scipy.stats` and
+scikit-learn are used only to check our results.
 
 ### How we know the code is right
 
@@ -195,6 +210,9 @@ truth is known, and the real data compared with library results.
   some impostor attempts have d² in the tens of thousands (relative error 6e-16). The other 2
   checks compare μ̂ and Σ̂ with the true values (largest errors 1.56 and 1.99 standard errors,
   limit 3). The full list is in the two `verification_*.csv` files.
+- **Report questions:** AUC and average precision (at three impostor shares) match
+  scikit-learn to 3.3e-16, and the leave-one-out distance formula matches refitting the model
+  200 times to a relative error of 5.7e-15 (`docs/questions_log.txt`).
 
 ## Live demo
 
