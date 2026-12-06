@@ -46,6 +46,18 @@ PAPER_EER = {
     "Euclidean": (0.1706, 0.0952),
 }
 
+# ---------------------------------------------------------------- assigned report questions (run_questions.py)
+Q2_VAL_GEN_REPS = 100            # genuine validation = reps 201-300, genuine test = reps 301-400
+Q2_VAL_IMP_REPS = (1, 2)         # validation impostors: reps 1-2 of each other subject (100 attempts)
+Q2_TEST_IMP_REPS = (3, 4)        # test impostors: reps 3-4 of each other subject (100 attempts)
+LOO_LEVELS = (0.01, 0.05)        # threshold = (1 - level) quantile of leave-one-out training d^2
+RARE_SHARES = (0.10, 0.01)       # impostor shares for the precision-recall study
+CATCH_FALSE_ALARM = 0.05         # common false-alarm rate when comparing which attempts are caught
+ONLINE_LAMBDA = 1 / 100          # weight of each new attempt: effective sample (2 - lam) / lam = 199, as in training
+ONLINE_EVERY = 4                 # one impostor attempt after every 4 genuine attempts
+ONLINE_FLAG_LEVEL = 0.05         # flag if d^2 > 95th percentile of leave-one-out training d^2
+ONLINE_GATE_LEVEL = 0.50         # update only if d^2 < median of leave-one-out training d^2
+
 # ---------------------------------------------------------------- jitter defense
 JITTER_SIGMAS_MS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300]   # noise std. dev. per key event, milliseconds
 JITTER_REPS = 20          # noise draws per sigma when averaging

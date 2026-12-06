@@ -1,0 +1,84 @@
+======================================================================
+Q1  Is the multivariate normal a reasonable model?
+======================================================================
+Mardia kurtosis b2 (raw): median 802 (normal: 483), median z = 72.7, z > 1.96 for 51 of 51 subjects
+Mardia kurtosis b2 (log H): median 855 (normal: 483), median z = 84.5, z > 1.96 for 51 of 51 subjects
+
+======================================================================
+Q2  Choosing the threshold (labeled validation set)
+======================================================================
+train genuine 1-200; validation genuine 201-300 + impostor reps 1-2 of each other subject; test genuine 301-400 + impostor reps 3-4
+leave-one-out formula n D2/(n-1-D2) vs refitting 200 times (s002): max relative difference 5.7e-15
+
+median leave-one-out thresholds: 99th = 215.4, 95th = 86.0
+one tau for everyone (best mean F1 on validation): tau = 42.1; per-subject best-F1 tau: median 43.5
+
+Test set, mean over 51 subjects (impostor share 0.5):
+threshold rule                                             false alarm precision  recall     F1
+chi-squared, alpha = 0.01 (tau = 38.9)                           0.158     0.860   0.924  0.888
+chi-squared, alpha = 0.05 (tau = 32.7)                           0.217     0.822   0.951  0.879
+99th percentile of leave-one-out training d2                     0.010     0.962   0.283  0.406
+95th percentile of leave-one-out training d2                     0.047     0.932   0.660  0.758
+one tau for everyone, best F1 on validation                      0.139     0.872   0.906  0.886
+per-subject tau, best F1 on validation                           0.149     0.869   0.925  0.894
+
+======================================================================
+Q3 and Q4  Benchmark protocol: PR curves, AP, ROC, baselines
+======================================================================
+check against scikit-learn (s002): AUC and AP at 3 impostor shares, max absolute difference 3.3e-16
+
+Impostor share in the benchmark test set: 0.556 (250 impostor, 200 genuine)
+detector                     EER published    AUC  AP@0.56  AP@0.10  AP@0.01
+Mahalanobis (log H)       0.0996         -  0.952    0.950    0.700    0.330
+Mahalanobis               0.1101    0.1101  0.946    0.949    0.726    0.401
+z-score (outlier count)   0.1022    0.1022  0.953    0.959    0.833    0.674
+Manhattan (scaled)        0.0962    0.0962  0.954    0.964    0.817    0.578
+Manhattan                 0.1529    0.1529  0.903    0.928    0.716    0.485
+Euclidean                 0.1706    0.1706  0.879    0.904    0.623    0.354
+Mahalanobis (log H)      EER 0.0996 (s.d. 0.0500), 95% interval [0.0859, 0.1133]
+Mahalanobis              EER 0.1101 (s.d. 0.0645), 95% interval [0.0924, 0.1278]
+z-score (outlier count)  EER 0.1022 (s.d. 0.0767), 95% interval [0.0811, 0.1232]
+Manhattan (scaled)       EER 0.0962 (s.d. 0.0694), 95% interval [0.0772, 0.1152]
+Manhattan                EER 0.1529 (s.d. 0.0925), 95% interval [0.1275, 0.1783]
+Euclidean                EER 0.1706 (s.d. 0.0952), 95% interval [0.1445, 0.1968]
+impostor share 0.1: accuracy at the EER point = 0.900; accept-everyone accuracy = 0.900
+impostor share 0.01: accuracy at the EER point = 0.900; accept-everyone accuracy = 0.990
+s002, share 0.1: at recall 0.90 the false-alarm rate is 0.305 and precision is 0.247
+s002, share 0.01: at recall 0.90 the false-alarm rate is 0.305 and precision is 0.029
+mean interpolated precision at recall 0.9, share 0.556: 0.915
+mean interpolated precision at recall 0.9, share 0.100: 0.545
+mean interpolated precision at recall 0.9, share 0.010: 0.137
+
+Q4: Mahalanobis (log H) against Manhattan (scaled), both at false-alarm rate 0.05 (threshold = 95th percentile of each detector's genuine test scores)
+group                    attempts  share median d2/diag median UD z median max|z| mean #|z|>2
+both                         8868  0.696           1.08        1.79          7.83         8.9
+only Mahalanobis              379  0.030           1.24        0.25          5.55         4.7
+only scaled Manhattan        1595  0.125           1.03        0.58          4.02         4.8
+neither                      1908  0.150           1.18        0.15          3.24         2.9
+(impostor, genuine) pairs where both detectors miss at least 4 of the 5 attempts: 195 of 2550
+d2/diag = Mahalanobis d2 divided by the same distance with the correlations set to 0; UD z = mean standardized UD time (positive = slower than the genuine typist)
+Mahalanobis (log H)      detection 0.725 at false-alarm rate 0.050
+Mahalanobis              detection 0.729 at false-alarm rate 0.050
+z-score (outlier count)  detection 0.807 at false-alarm rate 0.033
+Manhattan (scaled)       detection 0.821 at false-alarm rate 0.050
+Manhattan                detection 0.699 at false-alarm rate 0.050
+Euclidean                detection 0.592 at false-alarm rate 0.050
+
+======================================================================
+Q5  Updating the model online without absorbing impostors
+======================================================================
+stream per subject: genuine reps 201-400 in order, with one attempt of a single persistent impostor (the next subject, its reps 1-50) after every 4 genuine attempts; lambda = 0.01
+flag if d2 > 95th percentile of leave-one-out training d2; 'confidently normal' = d2 below the 50th percentile
+gate correction kappa: median 2.21 over subjects
+strategy                        FA s5  FA s6  FA s7  FA s8 FA all det 1-25 det 26-50
+frozen                          0.047  0.038  0.041  0.053  0.045    0.570     0.518
+update with everything          0.037  0.032  0.035  0.036  0.035    0.192     0.089
+update if confidently normal    0.050  0.048  0.066  0.077  0.060    0.617     0.654
+same, corrected for the gate    0.047  0.044  0.052  0.054  0.049    0.548     0.489
+update with genuine only        0.045  0.038  0.043  0.046  0.043    0.570     0.579
+s002 alone, false-alarm rate in sessions 5-8:
+  frozen                         0.08 0.00 0.02 0.48
+  update with everything         0.04 0.00 0.02 0.08
+  update if confidently normal   0.06 0.00 0.04 0.46
+  same, corrected for the gate   0.06 0.00 0.04 0.14
+  update with genuine only       0.06 0.00 0.04 0.10

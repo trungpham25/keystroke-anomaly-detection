@@ -10,6 +10,7 @@
 6. real data: detector, library checks, Q3-Q5      (run_real.py)
 7. RQ1: baselines and the published EERs           (compare_paper.py)
 8. RQ3: the timing-jitter defense                  (run_jitter.py)
+9. the five assigned report questions              (run_questions.py)
 
 All parameters are in config.py. Logs and tables go to docs/, figures to figures/.
 """
@@ -23,6 +24,7 @@ import check_simulation
 import run_real
 import compare_paper
 import run_jitter
+import run_questions
 
 STEPS = [
     ("data description", load_data.main),
@@ -32,6 +34,7 @@ STEPS = [
     ("real data and library checks", run_real.main),
     ("RQ1: baselines and published EERs", compare_paper.main),
     ("RQ3: timing-jitter defense", run_jitter.main),
+    ("assigned report questions Q1-Q5", run_questions.main),
 ]
 
 

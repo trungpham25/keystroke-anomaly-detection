@@ -1,8 +1,8 @@
 """methods.py -- From-scratch implementation of the Mahalanobis anomaly detector.
 
-Every function implements one numbered step of the algorithm in the report
-(Section "Algorithm", Iteration 3) and uses NumPy arrays and matrix products
-only. numpy.linalg, SciPy and scikit-learn are NOT used here; they are only
+Every function implements one numbered step of the algorithm in the final report
+(Section 4.4, Algorithm 1; equation numbers below refer to that report) and uses
+NumPy arrays and matrix products only. numpy.linalg, SciPy and scikit-learn are NOT used here; they are only
 used in the check scripts to verify these functions.
 
 Symbols follow the report: X is n x p (one row per attempt), mu_hat and
@@ -17,7 +17,7 @@ import numpy as np
 
 
 # ---------------------------------------------------------------------------
-# Steps 1-3: maximum-likelihood estimates (Theorem 1)
+# Steps 1-3: maximum-likelihood estimates (Eq. 2, Theorem 1)
 # ---------------------------------------------------------------------------
 
 def my_mean(X):
@@ -57,7 +57,7 @@ def my_mle(X):
 
 
 # ---------------------------------------------------------------------------
-# Step 4: Cholesky factorization  Sigma_hat = L L^T  (checks assumption A3)
+# Step 4: Cholesky factorization  Sigma_hat = L L^T  (Eq. 4; checks assumption A3)
 # ---------------------------------------------------------------------------
 
 def my_cholesky(S, tol=1e-12):
@@ -114,7 +114,7 @@ def my_back_sub(U, B):
 
 
 # ---------------------------------------------------------------------------
-# Step 6: squared Mahalanobis distance (Theorem 2, Proposition 2)
+# Step 6: squared Mahalanobis distance (Eq. 1 and 4, Theorem 2, Proposition 2)
 # ---------------------------------------------------------------------------
 
 def my_mahalanobis2(Y, mu_hat, L):
@@ -186,7 +186,7 @@ def my_cholesky_inverse(L):
 
 
 # ---------------------------------------------------------------------------
-# Step 7: chi-squared threshold  tau = F_p^{-1}(1 - alpha)
+# Step 7: chi-squared threshold  tau = F_p^{-1}(1 - alpha)  (Eq. 3, Theorems 3-4)
 # ---------------------------------------------------------------------------
 
 def my_log_gamma_half(s):
@@ -323,7 +323,7 @@ def my_scaled_manhattan(Y, mu_hat, a):
 
 
 # ---------------------------------------------------------------------------
-# Equal-error rate (final report, RQ1)
+# Equal-error rate (final report, RQ1, Eq. 7)
 # ---------------------------------------------------------------------------
 
 def my_error_rates(genuine, impostor, thresholds):
@@ -357,7 +357,7 @@ def my_eer(genuine, impostor):
 
 
 # ---------------------------------------------------------------------------
-# Timing-jitter defense (final report, RQ3)
+# Timing-jitter defense (final report, RQ3, Eq. 5-6, Propositions 3-4)
 # ---------------------------------------------------------------------------
 
 def my_event_matrix(n_keys):
@@ -500,3 +500,99 @@ def my_normal_quantile(q):
     """
     q = np.atleast_1d(np.asarray(q, dtype=float))
     return np.sign(q - 0.5) * np.sqrt(my_chi2_quantile(np.abs(2 * q - 1), 1))
+
+
+# ---------------------------------------------------------------------------
+# Final report, assigned questions Q2-Q5 (Eq. 9-12, Propositions 5-6)
+# ---------------------------------------------------------------------------
+
+def my_std(X, mu_hat):
+    """Sample standard deviation of each feature, divisor n - 1:
+    s_k = sqrt( sum_i (x_ik - mu_k)^2 / (n - 1) )
+
+    X: (n, p), mu_hat: (p,). Returns (p,).
+    """
+    Xc = np.asarray(X, dtype=float) - mu_hat[None, :]
+    return np.sqrt(np.sum(Xc ** 2, axis=0) / (Xc.shape[0] - 1))
+
+
+def my_zscore_count(Y, mu_hat, s, z=1.96):
+    """Outlier-count (z-score) detector of Killourhy and Maxion (2009):
+    score_j = number of features k with |y_jk - mu_k| / s_k > z.
+
+    Y: (m, p), mu_hat: (p,), s: (p,) standard deviations. Returns (m,) floats.
+    """
+    Z = np.abs(np.atleast_2d(Y) - mu_hat[None, :]) / s[None, :]
+    return np.sum(Z > z, axis=1).astype(float)
+
+
+def my_loo_mahalanobis2(X):
+    """Leave-one-out squared distances, without refitting n times.
+
+    With D_i^2 the distance of x_i from the MLE fitted on all n attempts, the
+    distance of x_i from the MLE fitted on the other n - 1 attempts is
+        d_(i)^2 = n D_i^2 / (n - 1 - D_i^2)
+    (Sherman-Morrison; derivation in the report, Appendix B).
+
+    X: (n, p). Returns (n,).
+    """
+    n = X.shape[0]
+    mu_hat, S_hat = my_mle(X)
+    D2 = my_mahalanobis2(X, mu_hat, my_cholesky(S_hat))
+    return n * D2 / (n - 1 - D2)
+
+
+def my_pr_points(genuine, impostor, prevalence=None):
+    """Precision and recall at every threshold t (flag if score >= t).
+
+    Impostor attempts are the positive class (the anomalies).
+      recall    R(t) = TPR(t) = P(impostor score >= t)
+      FPR(t)         = P(genuine score >= t)
+      precision P(t) = pi TPR / (pi TPR + (1 - pi) FPR)
+    where pi is the share of impostor attempts. With prevalence=None, pi is the
+    share in the data, q / (g + q), and P(t) is the usual TP / (TP + FP); any
+    other pi gives the precision expected if impostors made up that share.
+
+    Returns (thresholds descending, precision, recall, fpr), each (T,).
+    """
+    g = np.sort(np.asarray(genuine, dtype=float))
+    q = np.sort(np.asarray(impostor, dtype=float))
+    pi = q.size / (g.size + q.size) if prevalence is None else float(prevalence)
+    t = np.unique(np.concatenate([g, q]))[::-1]
+    tpr = 1.0 - np.searchsorted(q, t, side="left") / q.size
+    fpr = 1.0 - np.searchsorted(g, t, side="left") / g.size
+    prec = pi * tpr / (pi * tpr + (1.0 - pi) * fpr)
+    return t, prec, tpr, fpr
+
+
+def my_average_precision(genuine, impostor, prevalence=None):
+    """Average precision  AP = sum_k (R_k - R_{k-1}) P_k  over the thresholds
+    in decreasing order, with R_0 = 0 (the area under the step-wise PR curve).
+
+    Returns a float in [0, 1].
+    """
+    _, prec, rec, _ = my_pr_points(genuine, impostor, prevalence)
+    return float(np.sum(np.diff(np.concatenate([[0.0], rec])) * prec))
+
+
+def my_auc(genuine, impostor):
+    """Area under the ROC curve = P(impostor score > genuine score)
+    + 1/2 P(tie)  (the Mann-Whitney statistic).
+
+    Returns a float in [0, 1].
+    """
+    g = np.sort(np.asarray(genuine, dtype=float))
+    q = np.asarray(impostor, dtype=float)
+    below = np.searchsorted(g, q, side="left")
+    ties = np.searchsorted(g, q, side="right") - below
+    return float(np.sum(below + 0.5 * ties) / (g.size * q.size))
+
+
+def my_ew_update(mu, S, x, lam):
+    """Exponentially weighted update of the mean and covariance with weight lam:
+      d = x - mu,   mu <- mu + lam d,   S <- (1 - lam) (S + lam d d^T)
+
+    mu: (p,), S: (p, p), x: (p,), 0 < lam < 1. Returns (mu, S).
+    """
+    d = np.asarray(x, dtype=float) - mu
+    return mu + lam * d, (1.0 - lam) * (S + lam * np.outer(d, d))
