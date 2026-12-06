@@ -128,7 +128,7 @@ attacker who refits is hurt much less: the mean EER rises from 0.110 to 0.151 at
 | `data/` | The dataset, downloaded by the code (not stored in Git) |
 | `figures/` | Every figure, produced by the scripts |
 | `demo/` | The live typing demo (`typing_demo.html`, see below) |
-| `docs/` | Final report (`final_report.tex`), Iteration 2 and 3 reports (PDF and LaTeX source), the logs and tables written by the scripts (`*_log.txt`, `data_summary.txt`, `simulation_table.csv`, `verification_simulation.csv`, `verification_real.csv`, `eer_by_subject.csv`, `jitter_results.csv`), project plan (task table, timeline, contributions) |
+| `docs/` | Final report (`final_report/`: `main.tex`, `references.bib`, `figures/`), Iteration 2 and 3 reports (PDF and LaTeX source), the logs and tables written by the scripts (`*_log.txt` including `questions_log.txt`, `data_summary.txt`, `simulation_table.csv`, `verification_simulation.csv`, `verification_real.csv`, `eer_by_subject.csv`, `jitter_results.csv`), project plan (task table, timeline, contributions) |
 
 ### The algorithm in `src/methods.py`
 
@@ -164,12 +164,14 @@ Tested with Python 3.14 and the package versions in `requirements.txt`.
 ```bash
 git clone https://github.com/trungpham25/keystroke-anomaly-detection.git
 cd keystroke-anomaly-detection
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python src/run_all.py
 ```
 
 `run_all.py` downloads the dataset if it is missing and then runs the scripts below in the same
-order (8 steps), regenerating every number, table and figure (under two minutes). All parameters are in `src/config.py`; the random seed
+order (9 steps), regenerating every number, table and figure (under two minutes). All parameters are in `src/config.py`; the random seed
 is fixed, so the results are the same on every run. Quantities at rounding level (about
 1e-15, such as `max |cov(Z) − I|` or the pivot of the singular matrix) can differ in the last
 digits between machines and NumPy versions.
